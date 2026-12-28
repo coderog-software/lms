@@ -15,7 +15,12 @@ services:
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped
-    ports: ['${HTTP_PORT_PUBLIC:-80}:80', '${HTTPS_PORT_PUBLIC:-443}:443', '${HTTPS_PORT_PUBLIC:-443}:443/udp']
+    ports:
+      [
+        '${HTTP_PORT_PUBLIC:-80}:80',
+        '${HTTPS_PORT_PUBLIC:-443}:443',
+        '${HTTPS_PORT_PUBLIC:-443}:443/udp',
+      ]
     volumes:
       - ./docker/caddy/${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - caddy-data:/data

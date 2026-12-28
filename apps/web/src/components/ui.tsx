@@ -13,12 +13,21 @@ import { textFor } from '../i18n';
 import { useSite } from '../session';
 
 /** A screen with its title. Moves focus there, so a screen reader announces the new page. */
-export function Page({ title, children }: { title: string; children: ReactNode }) {
+export function Page({
+  title,
+  first = false,
+  children,
+}: {
+  title: string;
+  /** The first page: its browser tab shows only the organization's name. */
+  first?: boolean;
+  children: ReactNode;
+}) {
   const site = useSite();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    document.title = `${title} · ${site.name}`;
-  }, [title, site.name]);
+    document.title = first ? site.name : `${title} · ${site.name}`;
+  }, [first, title, site.name]);
   useEffect(() => heading.current?.focus(), []);
   return (
     <>
