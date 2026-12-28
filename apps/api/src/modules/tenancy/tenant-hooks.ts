@@ -7,15 +7,20 @@ declare module 'fastify' {
   interface FastifyRequest {
     tenant: Tenant | null;
     queryStats: QueryStats | null;
+    /** The platform's own site, which belongs to no tenant. */
+    isPlatform: boolean;
+    /** Why a page has no site to show. */
+    unavailable: 'tenant_not_found' | 'tenant_suspended' | null;
   }
 }
 
-/** Server-to-server paths that belong to no tenant. */
-const isTenantFree = (url: string) => /^\/(health|internal)\//.test(url);
+/** Paths that are the same for everyone: checks, and the interface's own scripts and styles. */
+const isTenantFree = (url: string) => /^\/(health|internal|assets)\//.test(url);
+const isPlatformApi = (url: string) => /^\/api\/v1\/platform(\/|$)/.test(url);
 
 /**
  * Attaches a tenant to every request before any controller runs. Unknown,
- * suspended and misplaced tenants stop here.
+ * suspended and misplaced tenants stop here. The platform's address reaches only the platform's API.
  */
 export function registerTenantHooks(
   app: FastifyInstance,
@@ -25,16 +30,40 @@ export function registerTenantHooks(
   app.decorateRequest('tenant', null);
   app.decorateRequest('queryStats', null);
 
+  app.decorateRequest('isPlatform', false);
+  app.decorateRequest('unavailable', null);
+
   app.addHook('onRequest', async (request: FastifyRequest) => {
-    if (isTenantFree(request.url)) return;
-    const tenant = await resolver.resolve(request.headers.host);
-    if (!tenant) throw new ProblemException(404, 'tenant_not_found', 'No site uses this address');
-    if (tenant.status !== 'active') {
-      throw new ProblemException(403, 'tenant_suspended', 'This site is not available');
+    const { url } = request;
+    if (isTenantFree(url)) return;
+    const { host } = request.headers;
+    const notFound = () => new ProblemException(404, 'not_found', 'Not found');
+
+    if (resolver.isPlatform(host)) {
+      if (/^\/api\/v1(\/|$)/.test(url) && !isPlatformApi(url)) throw notFound();
+      request.isPlatform = true;
+      return;
     }
-    if (tenant.cellId !== cellId) {
+    const tenant = await resolver.resolve(host);
+    const unavailable = !tenant
+      ? 'tenant_not_found'
+      : tenant.status === 'active'
+        ? null
+        : 'tenant_suspended';
+    if (unavailable) {
+      // People get a page that explains it. Everything else gets an error here.
+      if (request.method === 'GET' && !/^\/api(\/|$)/.test(url)) {
+        request.unavailable = unavailable;
+        return;
+      }
+      throw unavailable === 'tenant_not_found'
+        ? new ProblemException(404, unavailable, 'No site uses this address')
+        : new ProblemException(403, unavailable, 'This site is not available');
+    }
+    if (tenant?.cellId !== cellId) {
       throw new ProblemException(421, 'wrong_cell', 'This site is served from another location');
     }
+    if (isPlatformApi(url)) throw notFound();
     request.tenant = tenant;
     request.queryStats = { queries: 0 };
   });

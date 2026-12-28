@@ -73,6 +73,21 @@ const MATRIX: [
     OWNER_ADMIN,
     { staffTwoFactorRequired: false },
   ],
+  ['see the overview', 'GET', '/organization/overview', OWNER_ADMIN],
+  ['see the settings', 'GET', '/organization/settings', OWNER_ADMIN],
+  ['change the settings', 'PUT', '/organization/settings', OWNER_ADMIN, {}],
+  ['change the logo', 'PUT', '/organization/logo', OWNER_ADMIN, {}],
+  ['remove the logo', 'DELETE', '/organization/logo', OWNER_ADMIN],
+  ['see all places', 'GET', '/organization/units', OWNER_ADMIN],
+  ['add a branch', 'POST', '/organization/units', OWNER_ADMIN, {}],
+  [
+    'change a branch',
+    'PUT',
+    `/organization/units/${NOBODY}`,
+    OWNER_ADMIN,
+    { kind: 'branch', name: 'New name' },
+  ],
+  ['delete a branch', 'DELETE', `/organization/units/${NOBODY}`, OWNER_ADMIN],
   ['see their own session', 'GET', '/auth/session', PRESET_ROLE_KEYS],
   ['see their own devices', 'GET', '/me/sessions', PRESET_ROLE_KEYS],
 ];
@@ -88,7 +103,7 @@ describe.each(PRESET_ROLE_KEYS)('%s', (role) => {
     })),
   )('$name', async ({ method, url, payload, allowed }) => {
     const response = await people[role].call(method, url, payload);
-    if (allowed) expect([200, 400, 404]).toContain(response.statusCode);
+    if (allowed) expect([200, 204, 400, 404, 422]).toContain(response.statusCode);
     else expect([response.statusCode, response.json().code]).toEqual([403, 'forbidden']);
   });
 });
@@ -98,6 +113,7 @@ describe('every route', () => {
     'GET /api/v1/site',
     'GET /api/v1/site/branches',
     'GET /api/v1/site/branches/:id',
+    'GET /api/v1/site/logo',
     'GET /health/live',
     'GET /health/ready',
     'GET /internal/tls-check',
@@ -105,6 +121,11 @@ describe('every route', () => {
     'POST /api/v1/auth/password',
     'POST /api/v1/auth/password-reset',
     'POST /api/v1/auth/two-factor',
+    'POST /api/v1/platform/auth/login',
+    'POST /api/v1/platform/auth/password',
+    'POST /api/v1/platform/auth/two-factor',
+    'POST /api/v1/platform/signup',
+    'POST /api/v1/platform/signup/confirm',
   ];
 
   it('has an access rule, and only the listed ones are public', () => {
@@ -134,7 +155,9 @@ describe('every route', () => {
       if (rule?.kind === 'public') continue;
       const [method, path = ''] = name.split(' ');
       const url = path.replace('/api/v1', '').replace(/:\w+/g, NOBODY);
-      const response = await caller(app, tenant.host)(method as 'GET', url);
+      // The platform's routes exist only on the platform's own address.
+      const host = rule?.kind === 'platform' ? 'lms.test' : tenant.host;
+      const response = await caller(app, host)(method as 'GET', url);
       expect([name, response.statusCode]).toEqual([name, 401]);
     }
   });

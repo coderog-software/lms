@@ -1,8 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { APP_URL, OWNER_URL, withClient } from './support.js';
+import { APP_URL, OWNER_URL, PLATFORM_URL, tenantId, withClient } from './support.js';
 
 /** Tables that belong to the platform. Adding one here is a security decision. */
-const PLATFORM_TABLES = ['cells', 'jobs', 'schema_migrations', 'tenant_domains', 'tenants'];
+const PLATFORM_TABLES = [
+  'cells',
+  'jobs',
+  'platform_admins',
+  'platform_audit_logs',
+  'platform_rate_limits',
+  'platform_recovery_codes',
+  'platform_sessions',
+  'platform_settings',
+  'platform_signups',
+  'platform_tokens',
+  'schema_migrations',
+  'tenant_domains',
+  'tenants',
+];
 
 interface TableRow {
   name: string;
@@ -61,16 +75,67 @@ describe('database rules', () => {
     });
   });
 
-  it('the application role cannot get around row-level security', async () => {
-    const { rows } = await withClient(OWNER_URL, (client) =>
-      client.query(`
+  it('the platform role can count people but not read them', async () => {
+    const id = await tenantId('brightpath');
+    await withClient(PLATFORM_URL, async (client) => {
+      await client.query(`SELECT set_config('app.tenant_id', $1, false)`, [id]);
+      for (const query of [
+        'SELECT display_name FROM users',
+        'SELECT password_hash FROM users',
+        'SELECT * FROM sessions',
+        'SELECT * FROM user_tokens',
+        'SELECT * FROM audit_logs',
+        'SELECT * FROM jobs',
+        `UPDATE users SET status = 'disabled'`,
+        'DELETE FROM users',
+        'DELETE FROM tenants',
+        'DELETE FROM platform_audit_logs',
+      ]) {
+        await expect(client.query(query), query).rejects.toThrow(/permission denied/);
+      }
+      const { rows } = await client.query('SELECT * FROM tenant_usage($1)', [id]);
+      expect(Object.keys(rows[0] as object)).toEqual([
+        'active_people',
+        'invited_people',
+        'branches',
+        'last_login_at',
+      ]);
+      // The count puts the previous tenant back.
+      const other = await tenantId('nimali');
+      await client.query('BEGIN');
+      await client.query('SELECT * FROM tenant_usage($1)', [other]);
+      const after = await client.query('SELECT current_tenant_id() AS id');
+      expect(after.rows).toEqual([{ id }]);
+      await client.query('ROLLBACK');
+    });
+  });
+
+  it('only the platform role may count people or queue platform work', async () => {
+    await withClient(APP_URL, async (client) => {
+      const id = await tenantId('nimali');
+      await expect(client.query('SELECT * FROM tenant_usage($1)', [id])).rejects.toThrow(/denied/);
+      await expect(client.query(`SELECT enqueue_platform_job('x', '{}')`)).rejects.toThrow(
+        /denied/,
+      );
+    });
+  });
+
+  it.each(['coderog_app', 'coderog_platform'])(
+    '%s cannot get around row-level security',
+    async (role) => {
+      const { rows } = await withClient(OWNER_URL, (client) =>
+        client.query(
+          `
         SELECT rolsuper, rolbypassrls, rolcreaterole,
           (SELECT count(*)::int FROM pg_class WHERE relowner = r.oid) AS owned,
           (SELECT count(*)::int FROM pg_auth_members WHERE member = r.oid) AS memberships
-        FROM pg_roles r WHERE rolname = 'coderog_app'`),
-    );
-    expect(rows).toEqual([
-      { rolsuper: false, rolbypassrls: false, rolcreaterole: false, owned: 0, memberships: 0 },
-    ]);
-  });
+        FROM pg_roles r WHERE rolname = $1`,
+          [role],
+        ),
+      );
+      expect(rows).toEqual([
+        { rolsuper: false, rolbypassrls: false, rolcreaterole: false, owned: 0, memberships: 0 },
+      ]);
+    },
+  );
 });

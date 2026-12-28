@@ -23,12 +23,12 @@ module.exports = {
     {
       name: 'raw-database-pool',
       comment:
-        'Reach tenant data through TenantDb. The raw pool does not set a tenant. The job worker needs it to find work for any tenant.',
+        'Reach tenant data through TenantDb. The raw pool does not set a tenant. The job worker needs it to find work for any tenant, and the platform module has a pool of its own.',
       severity: 'error',
       from: {
         path: '^apps/api/src/',
         pathNot: [
-          '^apps/api/src/(modules/(tenancy|health|jobs)|database|cli)/',
+          '^apps/api/src/(modules/(tenancy|health|jobs|platform)|database|cli)/',
           '^apps/api/src/app\\.module\\.ts$',
         ],
       },

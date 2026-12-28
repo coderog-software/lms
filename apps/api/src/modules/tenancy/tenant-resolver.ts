@@ -18,6 +18,24 @@ export class TenantResolver {
     @Inject(DatabasePool) private readonly database: DatabasePool,
   ) {}
 
+  /** Whether this is the platform's own address, where organizations sign up. */
+  isPlatform(hostHeader: string | undefined): boolean {
+    const { TENANCY_MODE, BASE_DOMAIN } = this.config;
+    return TENANCY_MODE === 'multi' && normalizeHost(hostHeader) === BASE_DOMAIN;
+  }
+
+  /** Call after changing a tenant. Other servers notice within half a minute. */
+  forget(tenantId: string): void {
+    for (const [host, { tenant }] of this.cache.entries()) {
+      if (tenant?.id === tenantId) this.cache.delete(host);
+    }
+  }
+
+  /** Call after creating one: its address may be remembered as unknown for a few seconds. */
+  forgetHost(host: string): void {
+    this.cache.delete(host);
+  }
+
   /** Finds the tenant for a Host header, or null when the address is unknown. */
   async resolve(hostHeader: string | undefined): Promise<Tenant | null> {
     const { TENANCY_MODE, BASE_DOMAIN, SINGLE_TENANT_SLUG } = this.config;
@@ -44,6 +62,7 @@ export class TenantResolver {
     const host = normalizeHost(domain);
     if (!host) return false;
     if (this.config.TENANCY_MODE === 'single') return host === this.config.BASE_DOMAIN;
+    if (this.isPlatform(host)) return true;
     const tenant = await this.resolve(host);
     return tenant?.status === 'active' && tenant.cellId === this.config.CELL_ID;
   }

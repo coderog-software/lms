@@ -9,6 +9,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./setup.sh first}
       OWNER_PASSWORD: ${OWNER_PASSWORD:?Run ./setup.sh first}
       APP_PASSWORD: ${APP_PASSWORD:?Run ./setup.sh first}
+      PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:?Run ./setup.sh first, and see Upgrades in docs/hosting.md}
     volumes:
       - db-data:/var/lib/postgresql
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
@@ -53,6 +54,9 @@ services:
     restart: unless-stopped
     environment: &app-environment
       DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@db:5432/coderog
+      # Used in multi mode. Always direct, because the pooler only knows the other user.
+      DATABASE_PLATFORM_URL: postgres://coderog_platform:${PLATFORM_PASSWORD}@db:5432/coderog
+      PLATFORM_NAME: ${PLATFORM_NAME:-CodeROG LMS}
       TENANCY_MODE: ${TENANCY_MODE:-single}
       BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
       PUBLIC_URL: *url

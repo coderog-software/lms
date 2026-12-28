@@ -3,7 +3,7 @@ import pg from 'pg';
 import { APP_CONFIG, type AppConfig } from '../config/config.js';
 
 /**
- * The raw connection pool. Only the tenancy and health modules may use it:
+ * The raw connection pool. Only the tenancy, health and jobs modules may use it:
  * everything else goes through TenantDb, which sets the tenant first.
  */
 @Injectable()

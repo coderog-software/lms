@@ -39,7 +39,9 @@ create one-time links on a person's page and hand them over. The `worker` contai
 
 ## Organizations
 
-In `multi` mode, add organizations from the command line until the admin screens arrive in phase 3:
+In `multi` mode, `BASE_DOMAIN` itself shows the platform's own site, where administrators add
+organizations and people can sign up. See [Platform administration](platform.md). The command line can
+also add one, with its own domain:
 
 ```sh
 docker compose run --rm migrate node dist/cli/main.js tenant:create \
@@ -87,10 +89,13 @@ git pull
 docker compose up -d --build
 ```
 
-An `.env` from before accounts existed needs an `APP_KEY`:
+Installations from before phase 3 (platform administration) need a new password and database user
+once, between those two commands:
 
 ```sh
-echo "APP_KEY=$(openssl rand -hex 32)" >> .env
+./setup.sh                      # adds missing secrets to .env and changes nothing else
+docker compose up -d --wait db
+docker compose exec db sh /docker-entrypoint-initdb.d/02-platform-role.sh
 ```
 
 Database updates run before the new version starts. Use the same `-f` files that you started with.

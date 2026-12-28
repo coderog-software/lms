@@ -4,10 +4,13 @@ import {
   chooseLocale,
   LOCALES,
   PERMISSIONS,
+  PLATFORM_AUDIT_ACTIONS,
   PRESET_ROLE_KEYS,
 } from '@coderog/contracts';
 import { describe, expect, it } from 'vitest';
 import { readableTextOn } from '../src/color';
+import { countries } from '../src/intl';
+import { suggestSlug } from '../src/platform/slug';
 
 const dir = new URL('../src/locales/', import.meta.url);
 const read = (name: string) =>
@@ -40,14 +43,15 @@ describe('texts for values from the server', () => {
     ['permission', PERMISSIONS],
     ['role', PRESET_ROLE_KEYS],
     ['audit', AUDIT_ACTIONS],
+    ['audit', PLATFORM_AUDIT_ACTIONS],
   ])('name every %s', (group, values) => {
     expect(values.filter((value) => !english[`${group}.${value}`])).toEqual([]);
   });
 
-  it('explain every error about accounts', () => {
-    const source = new URL('../../api/src/modules/identity/', import.meta.url);
-    const code = readdirSync(source)
-      .map((name) => readFileSync(new URL(name, source), 'utf8'))
+  it('explain every error that people can meet', () => {
+    const code = ['identity', 'organization', 'platform']
+      .map((module) => new URL(`../../api/src/modules/${module}/`, import.meta.url))
+      .flatMap((dir) => readdirSync(dir).map((name) => readFileSync(new URL(name, dir), 'utf8')))
       .join('');
     const errors = [
       ...code.matchAll(/ProblemException\(\s*\d{3},\s*'(\w+)'/g),
@@ -79,4 +83,22 @@ describe('readableTextOn', () => {
     ['#0f766e', '#ffffff'],
     ['#000000', '#ffffff'],
   ])('%s', (background, text) => expect(readableTextOn(background)).toBe(text));
+});
+
+describe('suggestSlug', () => {
+  it.each([
+    ['Nimali Maths Classes', 'nimali-maths-classes'],
+    ["Zoë's  Écoles!", 'zoes-ecoles'],
+    ['නිමාලි', ''],
+    [`${'a'.repeat(39)} b`, 'a'.repeat(39)],
+  ])('%s', (name, slug) => expect(suggestSlug(name)).toBe(slug));
+});
+
+describe('countries', () => {
+  const list = new Map(countries('en'));
+  it('has today’s countries only', () => {
+    expect(list.get('LK')).toBe('Sri Lanka');
+    expect(list.size).toBeGreaterThan(230);
+    for (const code of ['SU', 'UK', 'DD', 'EU', 'ZZ']) expect(list.has(code), code).toBe(false);
+  });
 });

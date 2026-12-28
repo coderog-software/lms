@@ -4,6 +4,8 @@
  */
 export const PERMISSIONS = [
   'organization.own',
+  'organization.manage',
+  'branches.manage',
   'security.manage',
   'users.read',
   'users.manage',
@@ -17,6 +19,8 @@ export type Permission = (typeof PERMISSIONS)[number];
 /** These only make sense for the whole organization, so a branch role does not give them. */
 export const TENANT_WIDE_PERMISSIONS: readonly Permission[] = [
   'organization.own',
+  'organization.manage',
+  'branches.manage',
   'security.manage',
   'roles.manage',
   'audit.read',

@@ -14,8 +14,8 @@ const usernameSchema = z
   .trim()
   .toLowerCase()
   .regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N}._/-]{1,63}$/u);
-const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(128);
-const tokenSchema = z.string().min(20).max(200);
+export const newPasswordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(128);
+export const tokenSchema = z.string().min(20).max(200);
 
 // --- Signing in -------------------------------------------------------------
 
@@ -237,6 +237,11 @@ export const AUDIT_ACTIONS = [
   'role.assigned',
   'role.unassigned',
   'security.updated',
+  'organization.updated',
+  'organization.logo_changed',
+  'branch.created',
+  'branch.updated',
+  'branch.deleted',
 ] as const;
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof auditActionSchema>;

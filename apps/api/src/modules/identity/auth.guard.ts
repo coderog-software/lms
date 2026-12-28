@@ -21,6 +21,8 @@ export class AuthGuard implements CanActivate {
       context.getClass(),
     ]);
     if (rule?.kind === 'public') return true;
+    // The platform module's own guard checks these. They have no tenant and no tenant session.
+    if (rule?.kind === 'platform') return true;
     if (!rule) throw forbidden();
 
     const request = context.switchToHttp().getRequest<FastifyRequest>();

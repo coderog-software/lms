@@ -1,29 +1,15 @@
-import { createHmac } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import {
+  appCode,
   expectAccessible,
   expectNoSidewaysScroll,
   NETWORK,
   PASSWORD,
   signIn,
+  title,
   TUTOR,
+  unique,
 } from './support';
-
-const unique = (name: string) =>
-  `${name}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-const title = (page: Page) => page.getByRole('heading', { level: 1 });
-
-function appCode(secret: string): string {
-  const bits = [...secret.replace(/\s/g, '')]
-    .map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toString(2).padStart(5, '0'))
-    .join('');
-  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
-  const step = Buffer.alloc(8);
-  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const digest = createHmac('sha1', key).update(step).digest();
-  const value = digest.readUInt32BE(digest.readUInt8(19) & 15) & 0x7fffffff;
-  return String(value % 1_000_000).padStart(6, '0');
-}
 
 /** Adds a person as the owner and lets them choose a password. Returns their username. */
 async function addPerson(page: Page, role: string): Promise<string> {
@@ -62,7 +48,15 @@ test('each person sees only the pages for their role', async ({ page }) => {
   const menu = page.getByRole('navigation').getByRole('link');
   await signIn(page, NETWORK, 'owner');
   await expect(title(page)).toHaveText('Hello, Amara Jayasinghe');
-  await expect(menu).toHaveText(['People', 'Roles', 'Activity log', 'Security', 'My account']);
+  await expect(menu).toHaveText([
+    'People',
+    'Roles',
+    'Branches',
+    'Activity log',
+    'Security',
+    'Settings',
+    'My account',
+  ]);
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(menu).toHaveCount(0);
 
@@ -164,8 +158,10 @@ for (const language of ['en', 'ar'] as const) {
       '/people/new',
       '/roles',
       '/roles/new?from=admin',
+      '/branches',
       '/activity',
       '/security',
+      '/settings',
       '/account',
     ]) {
       await check(path);

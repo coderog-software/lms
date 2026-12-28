@@ -29,8 +29,11 @@ branch and everything below it. A person can have several roles.
 | Student, Parent               | No          | No         | No                               |
 
 Later modules add their own permissions, so teachers and students gain abilities with courses and
-classes. An owner or administrator can also create custom roles. The two roles for running the whole
-platform, Super Admin and Platform Admin, arrive with platform administration in phase 3.
+classes. An owner or administrator can also create custom roles. Only owners
+and administrators can change the organization's settings, logo and branches.
+
+The people who run the whole platform have separate accounts. See
+[Platform administration](platform.md).
 
 ## Who can change whom
 

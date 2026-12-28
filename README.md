@@ -4,8 +4,8 @@ An open-source learning management system for one tutor, or for a network of ins
 countries. One installation can host many organizations (tenants), each with its own data, branding
 and web address.
 
-> **Status: early development.** Tenant isolation, accounts, roles, four languages and Docker
-> hosting are built. There are no courses yet, so don't use it with real students. See the [roadmap](#roadmap).
+> **Status: early development.** Tenant isolation, accounts, roles, sign-up, branding,
+> platform administration, four languages and Docker hosting are built. There are no courses yet, so don't use it with real students. See the [roadmap](#roadmap).
 
 ## Try it
 
@@ -38,9 +38,17 @@ The second command prints the password for the demo accounts. Sign in with a rol
 - <http://nimali.localhost:3000>: a solo maths tutor
 - <http://brightpath.localhost:3000>: an institute with branches in three countries
 
+To add organizations of your own, create a platform administrator, open the link it prints, and go to
+<http://localhost:3000>:
+
+```sh
+docker compose run --rm migrate node dist/cli/main.js platform:invite --name "Your Name" --email you@example.com
+```
+
 ## Guides
 
 - [Hosting](docs/hosting.md): HTTPS, custom domains, more servers, backups and upgrades
+- [Platform administration](docs/platform.md): sign-up, organizations and administrators
 - [Accounts and permissions](docs/accounts.md): signing in, roles and who can change whom
 - [Architecture](docs/architecture.md): tenant isolation and module rules
 - [Development](docs/development.md): run, test and change the code
@@ -52,7 +60,7 @@ The API is described at `/api/docs` on a running server.
 
 1. **Foundation: built**
 2. **Accounts and permissions: built**
-3. Tenants and platform administration
+3. **Tenants and platform administration: built**
 4. Courses, lessons and enrollment (first usable release)
 5. Classes, timetables and attendance
 6. Assignments, quizzes and exams

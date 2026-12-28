@@ -3,7 +3,7 @@ import { localeSchema, tenantTypeSchema, hexColorSchema } from '@coderog/contrac
 import pg from 'pg';
 import { z } from 'zod';
 import { migrate } from '../database/migrate.js';
-import { newPassword, inviteOwner, seedDemoPeople } from './people.js';
+import { newPassword, inviteOwner, invitePlatformAdmin, seedDemoPeople } from './people.js';
 import { createTenant, seedDemo, type NewTenant } from './tenants.js';
 
 const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection as coderog_owner)
@@ -14,6 +14,9 @@ const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection 
   owner:invite     --name and --email or --username [--slug main]
                    Creates an owner and prints a one-time link for choosing a password.
                    For an existing owner, prints a new link.
+  platform:invite  --name and --email
+                   multi mode: creates a super admin for the platform and prints a one-time link.
+                   For an existing super admin, prints a new link.
   demo:seed        Add two demo organizations with people in every role, and print their password.
                    Running it again sets a new password. DEMO_PASSWORD chooses it.
 `;
@@ -70,7 +73,10 @@ function tenantFromFlags(): NewTenant {
 
 async function main(): Promise<void> {
   const [command] = positionals;
-  if (!command || !['migrate', 'tenant:create', 'owner:invite', 'demo:seed'].includes(command)) {
+  if (
+    !command ||
+    !['migrate', 'tenant:create', 'owner:invite', 'platform:invite', 'demo:seed'].includes(command)
+  ) {
     process.stdout.write(HELP);
     process.exitCode = command === undefined ? 0 : 1;
     return;
@@ -89,6 +95,9 @@ async function main(): Promise<void> {
       console.log(created ? `Created ${values.slug}` : `${values.slug} already exists`);
     } else if (command === 'owner:invite') {
       const { url, expiresAt } = await inviteOwner(client, values);
+      console.log(`Open this link before ${expiresAt} to choose a password:\n\n${url}\n`);
+    } else if (command === 'platform:invite') {
+      const { url, expiresAt } = await invitePlatformAdmin(client, values);
       console.log(`Open this link before ${expiresAt} to choose a password:\n\n${url}\n`);
     } else {
       const password = process.env.DEMO_PASSWORD || newPassword();

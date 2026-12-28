@@ -1,11 +1,10 @@
-import type { User, UserList } from '@coderog/contracts';
+import type { User } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
-import { api } from '../api';
 import { AssignmentName } from '../components/AssignmentName';
-import { Button, buttonStyle, ErrorMessage, Field, LoadState, Page } from '../components/ui';
-import { useAction, useLoad } from '../hooks';
+import { Button, buttonStyle, Field, LoadState, More, Page } from '../components/ui';
+import { useMore } from '../hooks';
 import { useCan } from '../session';
 
 export default function People() {
@@ -15,12 +14,8 @@ export default function People() {
   const search = params.get('search') ?? '';
   const [text, setText] = useState(search);
   const path = `/users?search=${encodeURIComponent(search)}`;
-  const { data, error, reload, setData } = useLoad<UserList>(path);
-  const more = useAction(async () => {
-    if (!data?.nextCursor) return;
-    const next = await api<UserList>('GET', `${path}&cursor=${data.nextCursor}`);
-    setData({ items: [...data.items, ...next.items], nextCursor: next.nextCursor });
-  });
+  const list = useMore<User>(path);
+  const { data, error, reload } = list;
 
   return (
     <Page title={t('people')}>
@@ -58,14 +53,7 @@ export default function People() {
           ))}
         </ul>
       )}
-      {data?.nextCursor && (
-        <div className="mt-4">
-          <Button disabled={more.busy} onClick={() => void more.run()}>
-            {t('showMore')}
-          </Button>
-        </div>
-      )}
-      <ErrorMessage error={more.error} />
+      <More list={list} />
     </Page>
   );
 }

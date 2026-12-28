@@ -18,7 +18,23 @@ for (const name of readdirSync(new URL('assets/', dist))) {
   sizes.set(name, gzip.length / 1024);
 }
 
-const first = [...sizes].filter(([name]) => html.includes(`/assets/${name}"`));
+const read = (name) => readFileSync(new URL(`assets/${name}`, dist), 'utf8');
+/** A script with everything it always loads. Parts that load on demand are not included. */
+function withImports(name, found = new Set()) {
+  if (found.has(name)) return found;
+  found.add(name);
+  if (name.endsWith('.js')) {
+    for (const [, next] of read(name).matchAll(/(?:from|import)\s*["']\.\/([\w-]+\.js)["']/g)) {
+      withImports(next, found);
+    }
+  }
+  return found;
+}
+// The page itself, and the interface of an organization, which it always loads next.
+const app = [...sizes.keys()].find((name) => /^App-.*\.js$/.test(name));
+const names = [...sizes.keys()].filter((name) => html.includes(`/assets/${name}"`));
+const all = new Set([...names, app].flatMap((name) => [...withImports(name)]));
+const first = [...sizes].filter(([name]) => all.has(name));
 // Translations load on demand: count the largest one.
 const locales = [...sizes].filter(([name]) => /^[a-z]{2}-.*\.js$/.test(name));
 const total =

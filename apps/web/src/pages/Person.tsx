@@ -10,15 +10,15 @@ import {
   Card,
   ConfirmButton,
   CopyBox,
+  Details,
   ErrorMessage,
   Field,
   Form,
   LoadState,
   Page,
   Success,
-  useDateTime,
 } from '../components/ui';
-import { useAction, useLoad } from '../hooks';
+import { useAction, useDateTime, useLoad } from '../hooks';
 import { useCan, useSession } from '../session';
 
 export default function Person() {
@@ -38,16 +38,15 @@ export default function Person() {
   return (
     <Page key="ready" title={user.displayName}>
       <Card>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
-          <Detail label={t('status')} value={t(`status.${user.status}`)} />
-          <Detail label={t('email')} value={user.email ?? '–'} />
-          <Detail label={t('username')} value={user.username ?? '–'} />
-          <Detail label={t('twoFactor')} value={user.twoFactorEnabled ? t('on') : t('off')} />
-          <Detail
-            label={t('lastSignIn')}
-            value={user.lastLoginAt ? dateTime(user.lastLoginAt) : t('never')}
-          />
-        </dl>
+        <Details
+          items={[
+            [t('status'), t(`status.${user.status}`)],
+            [t('email'), user.email ?? '–'],
+            [t('username'), user.username ?? '–'],
+            [t('twoFactor'), user.twoFactorEnabled ? t('on') : t('off')],
+            [t('lastSignIn'), user.lastLoginAt ? dateTime(user.lastLoginAt) : t('never')],
+          ]}
+        />
       </Card>
       <Roles
         user={user}
@@ -62,17 +61,6 @@ export default function Person() {
         </>
       )}
     </Page>
-  );
-}
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <>
-      <dt className="text-slate-600">{label}</dt>
-      <dd className="min-w-0 break-words">
-        <bdi>{value}</bdi>
-      </dd>
-    </>
   );
 }
 

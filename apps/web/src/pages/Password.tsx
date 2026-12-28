@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { api, ApiError } from '../api';
 import { NewPassword } from '../components/NewPassword';
 import { Card, ErrorMessage, Field, Form, Page, Success } from '../components/ui';
-import { useAction } from '../hooks';
+import { useAction, useLinkToken } from '../hooks';
 import { useSession } from '../session';
 
 export function ForgotPassword() {
@@ -36,17 +36,13 @@ export function ForgotPassword() {
   );
 }
 
-/** Opened from a one-time link. The secret is after the #, where servers never see it. */
+/** Opened from a one-time link. */
 export function SetPassword() {
   const { t } = useTranslation();
   const { refresh } = useSession();
-  const [token] = useState(() => location.hash.slice(1));
+  const token = useLinkToken();
   const [password, setPassword] = useState('');
   const [done, setDone] = useState(false);
-  useEffect(() => {
-    // Keeps the secret out of the browser history.
-    if (location.hash) history.replaceState(history.state, '', location.pathname);
-  }, []);
   const { run, ...state } = useAction(async () => {
     await api('POST', '/auth/password', { token, password });
     setDone(true);

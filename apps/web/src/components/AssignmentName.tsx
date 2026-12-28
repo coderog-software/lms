@@ -5,7 +5,7 @@ import { useSite } from '../session';
 /** Such as "Teacher, Colombo". */
 export function AssignmentName({ assignment }: { assignment: Assignment }) {
   const { t } = useTranslation();
-  const site = useSite();
+  const { site } = useSite();
   const place = assignment.orgUnitName ?? t('wholeOrganization');
   return (
     <>

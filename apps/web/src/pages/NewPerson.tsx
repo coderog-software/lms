@@ -14,16 +14,15 @@ import {
   Page,
   Select,
   Success,
-  useDateTime,
 } from '../components/ui';
-import { useAction, useLoad } from '../hooks';
+import { useAction, useDateTime, useLoad } from '../hooks';
 import { useSite } from '../session';
 
 const EMPTY = { displayName: '', email: '', username: '' };
 
 export default function NewPerson() {
   const { t } = useTranslation();
-  const site = useSite();
+  const { site } = useSite();
   const dateTime = useDateTime();
   const { data: options, error, reload } = useLoad<Assignable>('/users/assignable-roles');
   const [values, setValues] = useState(EMPTY);

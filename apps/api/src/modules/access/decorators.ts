@@ -22,7 +22,9 @@ export type AccessRule =
   | { kind: 'public' }
   /** `duringSetup`: also allowed while required two-factor login is not set up yet. */
   | { kind: 'signed-in'; duringSetup: boolean }
-  | { kind: 'permission'; permission: Permission };
+  | { kind: 'permission'; permission: Permission }
+  /** Only on the platform's own address. The guard in the platform module checks it. */
+  | { kind: 'platform'; superOnly: boolean; duringSetup: boolean };
 
 export const ACCESS_RULE = 'coderog:access-rule';
 
@@ -39,6 +41,14 @@ export const SignedIn = (options: { duringSetup?: boolean } = {}) =>
 /** Needs this permission somewhere. The service then checks where. */
 export const RequirePermission = (permission: Permission) =>
   SetMetadata(ACCESS_RULE, { kind: 'permission', permission } satisfies AccessRule);
+
+/** Any platform administrator, or only super admins. */
+export const PlatformOnly = (options: { superOnly?: boolean; duringSetup?: boolean } = {}) =>
+  SetMetadata(ACCESS_RULE, {
+    kind: 'platform',
+    superOnly: options.superOnly ?? false,
+    duringSetup: options.duringSetup ?? false,
+  } satisfies AccessRule);
 
 export const CurrentAuth = createParamDecorator(
   (_data: unknown, context: ExecutionContext): Auth => {

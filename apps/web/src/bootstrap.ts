@@ -1,9 +1,4 @@
-import type { Locale, Site } from '@coderog/contracts';
-
-export interface Bootstrap {
-  site: Site;
-  locale: Locale;
-}
+import type { Bootstrap } from '@coderog/contracts';
 
 /** Details the server placed in the page, which saves a request before the first paint. */
 export function readBootstrap(): Bootstrap {

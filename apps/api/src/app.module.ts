@@ -8,6 +8,7 @@ import { IdentityModule } from './modules/identity/index.js';
 import { JobsModule } from './modules/jobs/index.js';
 import { MailModule } from './modules/mail/index.js';
 import { OrganizationModule } from './modules/organization/index.js';
+import { PlatformModule } from './modules/platform/index.js';
 import { TenancyModule } from './modules/tenancy/index.js';
 
 @Module({})
@@ -31,6 +32,7 @@ export class AppModule {
         AuditModule,
         IdentityModule,
         HealthModule,
+        ...(config.TENANCY_MODE === 'multi' ? [PlatformModule] : []),
       ],
     };
   }

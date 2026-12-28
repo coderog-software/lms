@@ -12,7 +12,8 @@ interface JobRow {
   type: JobType;
   payload: never;
   attempts: number;
-  tenant_id: string;
+  /** Null for the platform's own work. The other tenant fields are then empty too. */
+  tenant_id: string | null;
   slug: string;
   name: string;
   tenant_type: Tenant['type'];
@@ -59,20 +60,23 @@ export class Worker {
     const job = rows[0];
     if (!job) return false;
 
-    const tenant: Tenant = {
-      id: job.tenant_id,
-      slug: job.slug,
-      name: job.name,
-      type: job.tenant_type,
-      status: job.status,
-      cellId: job.cell_id,
-    };
-    const summary = { job: job.id, type: job.type, tenant: job.slug, attempt: job.attempts };
+    const tenant: Tenant | null =
+      job.tenant_id === null
+        ? null
+        : {
+            id: job.tenant_id,
+            slug: job.slug,
+            name: job.name,
+            type: job.tenant_type,
+            status: job.status,
+            cellId: job.cell_id,
+          };
+    const summary = { job: job.id, type: job.type, tenant: tenant?.slug, attempt: job.attempts };
     let failure: string | null = null;
     try {
       const handler = this.handlers.get(job.type);
       if (!handler) throw new Error(`Nothing handles ${job.type} jobs`);
-      await runAsTenant(tenant, () => handler(job.payload));
+      await (tenant ? runAsTenant(tenant, () => handler(job.payload)) : handler(job.payload));
       this.log.log(summary, 'Job done');
     } catch (error) {
       failure = error instanceof Error ? error.message : String(error);

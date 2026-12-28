@@ -42,7 +42,7 @@ describe('finding the tenant', () => {
 
   it.each([
     ['nobody.lms.test', 404, 'tenant_not_found'],
-    ['lms.test', 404, 'tenant_not_found'],
+    ['lms.test', 404, 'not_found'],
     ['unverified.example.org', 404, 'tenant_not_found'],
     ["x' OR '1'='1", 404, 'tenant_not_found'],
     ['suspended.lms.test', 403, 'tenant_suspended'],
@@ -115,6 +115,19 @@ describe('HTTPS certificate check', () => {
 });
 
 describe('web page', () => {
+  it.each([
+    ['nimali.lms.test', 200, '"kind":"site"'],
+    ['lms.test', 200, '"kind":"platform"'],
+    ['nobody.lms.test', 404, '"reason":"tenant_not_found"'],
+    ['suspended.lms.test', 403, '"reason":"tenant_suspended"'],
+  ])('%s has a page for people', async (host, status, content) => {
+    const response = await get(host, '/some/page');
+    expect(response.statusCode).toBe(status);
+    expect(response.headers['content-type']).toContain('text/html');
+    expect(response.body).toContain(content);
+    expect((await get(host, '/assets/app.js')).statusCode).toBe(200);
+  });
+
   it('uses the visitor language and direction', async () => {
     const arabic = await get('brightpath.lms.test', '/', { 'accept-language': 'ar-EG,en;q=0.5' });
     expect(arabic.body).toContain('<html lang="ar" dir="rtl">');

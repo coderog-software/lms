@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
+import { LOGO_MAX_BYTES, LOGO_TYPES } from '@coderog/contracts';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -12,6 +13,7 @@ import { ProblemFilter } from './http/problem.js';
 import { registerSameOriginCheck } from './http/same-origin.js';
 import { registerWeb } from './http/web.js';
 import { SiteService } from './modules/organization/index.js';
+import { SignupService } from './modules/platform/index.js';
 import { registerTenantHooks, TenantResolver } from './modules/tenancy/index.js';
 
 /** Builds the application without opening a port. Tests and the server share this. */
@@ -59,6 +61,12 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     // Answers depend on who is signed in, so nothing in between may keep a copy.
     if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
+  // Logos arrive as the file itself. Everything else is JSON.
+  fastify.addContentTypeParser(
+    [...LOGO_TYPES],
+    { parseAs: 'buffer', bodyLimit: LOGO_MAX_BYTES },
+    (_request, body, done) => done(null, body),
+  );
   fastify.decorateRequest('auth', null);
   await fastify.register(cookie);
   registerSameOriginCheck(fastify);
@@ -84,7 +92,11 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
 
   if (config.WEB_ROOT) {
     const sites = app.get(SiteService);
-    await registerWeb(fastify, config.WEB_ROOT, () => sites.getSite());
+    const platform = config.TENANCY_MODE === 'multi' ? app.get(SignupService) : null;
+    await registerWeb(fastify, config.WEB_ROOT, {
+      site: () => sites.getSite(),
+      platform: () => platform!.site(),
+    });
   }
   return app;
 }

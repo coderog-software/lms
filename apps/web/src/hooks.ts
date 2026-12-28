@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api, ApiError } from './api';
 
 const asApiError = (error: unknown) =>
@@ -47,4 +48,35 @@ export function useAction<A extends unknown[]>(work: (...args: A) => Promise<voi
     }
   };
   return { run, busy, error };
+}
+
+/** A list that arrives in parts. `path` ends with its query, even an empty one. */
+export function useMore<Item>(path: string) {
+  type List = { items: Item[]; nextCursor: string | null };
+  const list = useLoad<List>(path);
+  const more = useAction(async () => {
+    if (!list.data?.nextCursor) return;
+    const next = await api<List>('GET', `${path}&cursor=${list.data.nextCursor}`);
+    list.setData({ items: [...list.data.items, ...next.items], nextCursor: next.nextCursor });
+  });
+  return { ...list, more };
+}
+
+/** The secret of a one-time link. It is after the #, where servers never see it. */
+export function useLinkToken(): string {
+  const [token] = useState(() => location.hash.slice(1));
+  useEffect(() => {
+    // Keeps the secret out of the browser history.
+    if (location.hash) history.replaceState(history.state, '', location.pathname);
+  }, []);
+  return token;
+}
+
+export function useDateTime(): (iso: string) => string {
+  const { i18n } = useTranslation();
+  const format = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  return (iso) => format.format(new Date(iso));
 }

@@ -33,5 +33,19 @@ import { UsersService } from './users.service.js';
 })
 export class IdentityModule {}
 
-export { hashPassword } from './passwords.js';
+export { hashPassword, isWeakPassword, verifyPassword } from './passwords.js';
 export { hashToken, newToken } from './tokens.js';
+
+// For platform administrators, who sign in the same way but live in other tables.
+export { translateConflicts } from './database-errors.js';
+export { countAttempts, giveAttemptsBack, type Limit } from './rate-limiter.js';
+export { open, seal } from './secret-box.js';
+export { clearSessionCookie, readSessionCookie, setSessionCookie } from './session-cookie.js';
+export {
+  base32,
+  matchTotp,
+  newRecoveryCodes,
+  newTotpSecret,
+  normalizeRecoveryCode,
+  totpUri,
+} from './totp.js';

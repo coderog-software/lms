@@ -26,6 +26,8 @@ const configSchema = addressSchema
     LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
     /** Connects as coderog_app, directly or through PgBouncer. */
     DATABASE_URL: z.url(),
+    /** multi only: connects as coderog_platform, straight to PostgreSQL. */
+    DATABASE_PLATFORM_URL: z.union([z.literal(''), z.url()]).default(''),
     DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(10),
     /** single mode only: which organization to serve. */
     SINGLE_TENANT_SLUG: z.string().default('main'),
@@ -38,8 +40,14 @@ const configSchema = addressSchema
     /** Such as smtps://user:password@mail.example.com. Empty turns email off. */
     SMTP_URL: z.union([z.literal(''), z.url({ protocol: /^smtps?$/ })]).default(''),
     MAIL_FROM: z.union([z.literal(''), z.email()]).default(''),
+    /** multi only: the name of the site where organizations sign up. */
+    PLATFORM_NAME: z.string().min(1).max(80).default('CodeROG LMS'),
     /** Folder with the built web interface. Empty means API only. */
     WEB_ROOT: z.string().default(''),
+  })
+  .refine((config) => config.TENANCY_MODE === 'single' || config.DATABASE_PLATFORM_URL, {
+    path: ['DATABASE_PLATFORM_URL'],
+    message: 'Needed when TENANCY_MODE is multi',
   })
   .refine((config) => !config.SMTP_URL || config.MAIL_FROM, {
     path: ['MAIL_FROM'],

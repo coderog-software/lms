@@ -14,26 +14,26 @@ import {
   LoadState,
   Page,
   Success,
-  useDateTime,
 } from '../components/ui';
-import { useAction, useLoad } from '../hooks';
-import { useSession } from '../session';
+import { useAction, useDateTime, useLoad } from '../hooks';
+import { useApp, useSession } from '../session';
 
 export default function Account() {
   const { t } = useTranslation();
   const { session } = useSession();
+  const platform = useApp().kind === 'platform';
   return (
     <Page title={t('account')}>
       {session?.twoFactorSetupRequired && (
         <p className="mt-4 max-w-2xl rounded border border-amber-400 bg-amber-50 p-3">
-          {t('twoFactorRequired')}
+          {t(platform ? 'platformTwoFactorRequired' : 'twoFactorRequired')}
         </p>
       )}
       <TwoFactor />
       {!session?.twoFactorSetupRequired && (
         <>
           <ChangePassword />
-          <Devices />
+          {!platform && <Devices />}
         </>
       )}
     </Page>
@@ -71,6 +71,8 @@ function TwoFactor() {
   const [setup, setSetup] = useState<TwoFactorSetup | null>(null);
   const [recovery, setRecovery] = useState<string[] | null>(null);
   const enabled = session?.user.twoFactorEnabled;
+  /** Platform administrators always need it. */
+  const fixed = useApp().kind === 'platform' && enabled;
 
   const start = useAction(async () => {
     if (enabled) {
@@ -133,13 +135,15 @@ function TwoFactor() {
       ) : (
         <>
           <p>{enabled ? t('twoFactorIsOn') : t('twoFactorIntro')}</p>
-          <Form
-            onSubmit={() => void start.run()}
-            submit={enabled ? t('turnOff') : t('setUp')}
-            {...start}
-          >
-            <PasswordField value={password} onChange={setPassword} />
-          </Form>
+          {!fixed && (
+            <Form
+              onSubmit={() => void start.run()}
+              submit={enabled ? t('turnOff') : t('setUp')}
+              {...start}
+            >
+              <PasswordField value={password} onChange={setPassword} />
+            </Form>
+          )}
         </>
       )}
     </Card>

@@ -29,7 +29,14 @@ All tenants share one database. Several independent layers keep them apart.
 break them.
 
 Each server remembers an address for 30 seconds, so a suspended tenant can keep working for up to 30
-seconds.
+seconds on other servers.
+
+## The platform's own site
+
+In `multi` mode, `BASE_DOMAIN` itself belongs to no tenant. It serves only `/api/v1/platform`, and
+tenants' addresses never do. The `platform` module has its own accounts, sessions and database user,
+`coderog_platform`. That user can create tenants and count their people, but can't read them. The
+module is not loaded in `single` mode.
 
 ## Modules
 
@@ -37,6 +44,7 @@ seconds.
 apps/api/src/modules/
 ├── tenancy/        Finds the tenant and guards the database
 ├── organization/   Settings, branding and branches
+├── platform/       Sign-up, organizations and platform administrators
 ├── access/         What a person may do, and the decorators that protect routes
 ├── identity/       Signing in, sessions, people and roles
 ├── audit/          The activity log
@@ -50,7 +58,7 @@ it, uses the raw database pool, or creates an import cycle.
 
 ## Protecting a route
 
-Every route needs `@Public()`, `@SignedIn()` or `@RequirePermission('...')`. A route without one is
+Every route needs `@Public()`, `@SignedIn()`, `@RequirePermission('...')` or `@PlatformOnly()`. A route without one is
 refused, and `permissions.test.ts` fails until each route is listed there with the roles that may use
 it. A permission can be limited to a branch, so the service must also check _where_ with
 `auth.access`. See [Accounts and permissions](accounts.md).

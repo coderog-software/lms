@@ -1,20 +1,26 @@
+import type { Overview } from '@coderog/contracts';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { AssignmentName } from '../components/AssignmentName';
 import { Branches } from '../components/Branches';
-import { Page } from '../components/ui';
-import { useSession, useSite } from '../session';
+import { Card, LoadState, Page, Totals } from '../components/ui';
+import { useLoad } from '../hooks';
+import type { TextKey } from '../i18n';
+import { useCan, useMember, useSite } from '../session';
 
 export function Home() {
   const { t } = useTranslation();
-  const site = useSite();
-  const { session } = useSession();
-  if (session) {
+  const { site } = useSite();
+  const can = useCan();
+  const member = useMember();
+  if (member) {
     return (
-      <Page first title={t('hello', { name: session.user.displayName })}>
-        <p className="mt-3 max-w-prose text-slate-700">{t('coursesSoon')}</p>
+      <Page first title={t('hello', { name: member.user.displayName })}>
+        {can('organization.manage') && !member.twoFactorSetupRequired && <Dashboard />}
+        <p className="mt-6 max-w-prose text-slate-700">{t('coursesSoon')}</p>
         <h2 className="mt-8 text-lg font-semibold">{t('yourRoles')}</h2>
         <ul className="mt-2 list-inside list-disc">
-          {session.assignments.map((assignment) => (
+          {member.assignments.map((assignment) => (
             <li key={assignment.id}>
               <AssignmentName assignment={assignment} />
             </li>
@@ -28,5 +34,51 @@ export function Home() {
       <p className="mt-3 max-w-prose text-slate-700">{t('coursesSoon')}</p>
       {site.type !== 'individual_tutor' && <Branches />}
     </Page>
+  );
+}
+
+/** For the people who run the organization: a few totals, and what is left to set up. */
+function Dashboard() {
+  const { t } = useTranslation();
+  const { site } = useSite();
+  const { data, error, reload } = useLoad<Overview>('/organization/overview');
+  if (!data) return <LoadState error={error} reload={reload} />;
+
+  const solo = site.type === 'individual_tutor';
+  const steps: { done: boolean; to: string; text: TextKey }[] = [
+    { done: data.hasLogo, to: '/settings', text: 'step.logo' },
+    ...(solo ? [] : [{ done: data.branches > 1, to: '/branches', text: 'step.branches' as const }]),
+    { done: data.activePeople + data.invitedPeople > 1, to: '/people/new', text: 'step.people' },
+  ];
+  return (
+    <>
+      <Totals
+        items={[
+          [t('activePeople'), data.activePeople],
+          [t('invitedPeople'), data.invitedPeople],
+          ...(solo ? [] : [[t('places'), data.branches] as [string, number]]),
+        ]}
+      />
+      {steps.some((step) => !step.done) && (
+        <Card title={t('gettingStarted')}>
+          <ul>
+            {steps.map(({ done, to, text }) => (
+              <li key={text} className="flex min-h-11 items-center gap-3">
+                <span aria-hidden="true">{done ? '✓' : '○'}</span>
+                {done ? (
+                  <span className="text-slate-600">
+                    {t(text)} <span className="sr-only">({t('done')})</span>
+                  </span>
+                ) : (
+                  <Link to={to} className="py-2 underline">
+                    {t(text)}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+    </>
   );
 }

@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: test
       OWNER_PASSWORD: owner
       APP_PASSWORD: app
+      PLATFORM_PASSWORD: platform
     volumes: [./docker/postgres:/docker-entrypoint-initdb.d:ro]
     tmpfs: [/var/lib/postgresql]
     ports: ['127.0.0.1:55432:5432']

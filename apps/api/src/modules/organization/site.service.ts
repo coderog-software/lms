@@ -4,7 +4,8 @@ import { asc } from 'drizzle-orm';
 import { orgUnits, tenantSettings } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import { Mailer } from '../mail/index.js';
-import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
+import { TenantDb, type TenantTransaction } from '../tenancy/index.js';
+import { tenantDetails } from './tenant-details.js';
 
 @Injectable()
 export class SiteService {
@@ -14,8 +15,10 @@ export class SiteService {
   ) {}
 
   async getSite(): Promise<Site> {
-    const { name, type } = currentTenant();
-    const settings = await this.db.run((tx) => this.settings(tx));
+    const [{ name, type }, settings] = await this.db.run(async (tx) => [
+      await tenantDetails(tx),
+      await this.settings(tx),
+    ]);
     return siteSchema.parse({
       name,
       type,

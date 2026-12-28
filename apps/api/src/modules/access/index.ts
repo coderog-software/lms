@@ -11,6 +11,7 @@ export {
   type AccessRule,
   type Auth,
   CurrentAuth,
+  PlatformOnly,
   Public,
   RequirePermission,
   SignedIn,

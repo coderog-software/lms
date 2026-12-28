@@ -3,6 +3,7 @@ import type { Permission, PresetRoleKey } from '@coderog/contracts';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { createApp } from '../src/app.js';
+import { currentStep, totpCode } from '../src/modules/identity/totp.js';
 import { createTenant } from '../src/cli/tenants.js';
 import { type AppConfig, loadConfig } from '../src/config/config.js';
 import { hashPassword, hashToken, newToken } from '../src/modules/identity/index.js';
@@ -11,6 +12,8 @@ export const OWNER_URL =
   process.env.TEST_OWNER_URL ?? 'postgres://coderog_owner:owner@127.0.0.1:55432/coderog';
 export const APP_URL =
   process.env.TEST_APP_URL ?? 'postgres://coderog_app:app@127.0.0.1:55432/coderog';
+export const PLATFORM_URL =
+  process.env.TEST_PLATFORM_URL ?? 'postgres://coderog_platform:platform@127.0.0.1:55432/coderog';
 /** Through PgBouncer in transaction mode. */
 export const POOLED_URL =
   process.env.TEST_POOLED_URL ?? 'postgres://coderog_app:app@127.0.0.1:56432/coderog';
@@ -22,6 +25,7 @@ export function testConfig(overrides: Partial<Record<keyof AppConfig, string>> =
     HOST: '127.0.0.1',
     PORT: '0',
     DATABASE_URL: POOLED_URL,
+    DATABASE_PLATFORM_URL: PLATFORM_URL,
     TENANCY_MODE: 'multi',
     BASE_DOMAIN: 'lms.test',
     PUBLIC_URL: 'http://lms.test',
@@ -180,4 +184,12 @@ export async function asOwner<T>(
     await client.query(`SELECT set_config('app.tenant_id', $1, false)`, [tenant.id]);
     return work(client);
   });
+}
+
+/** The six digits of the app, with the step they belong to. */
+export function appCode(secretText: string, offset = 0): string {
+  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = [...secretText].map((c) => letters.indexOf(c).toString(2).padStart(5, '0')).join('');
+  const bytes = (bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2));
+  return totpCode(Buffer.from(bytes), currentStep() + offset);
 }

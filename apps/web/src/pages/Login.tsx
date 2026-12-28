@@ -5,11 +5,16 @@ import { Link, Navigate, useLocation } from 'react-router';
 import { api, ApiError } from '../api';
 import { Button, Card, Field, Form, Page } from '../components/ui';
 import { useAction } from '../hooks';
-import { useSession, useSite } from '../session';
+import type { TextKey } from '../i18n';
+import { useSession } from '../session';
 
-export function Login() {
+export function Login({
+  forgot,
+}: {
+  /** What people without a password can do: ask for a link here, or read this text. */
+  forgot: 'link' | TextKey;
+}) {
   const { t } = useTranslation();
-  const site = useSite();
   const { session, refresh } = useSession();
   const location = useLocation();
   const [identifier, setIdentifier] = useState('');
@@ -96,12 +101,12 @@ export function Login() {
           />
         </Form>
         <p className="mt-5">
-          {site.emailEnabled ? (
+          {forgot === 'link' ? (
             <Link to="/forgot-password" className="inline-block py-2 underline">
               {t('forgotPassword')}
             </Link>
           ) : (
-            t('forgotPasswordAsk')
+            t(forgot)
           )}
         </p>
       </Card>

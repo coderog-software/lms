@@ -1,5 +1,10 @@
 import { randomInt } from 'node:crypto';
-import { newUserSchema, type AccessLink, type PresetRoleKey } from '@coderog/contracts';
+import {
+  newPlatformAdminSchema,
+  newUserSchema,
+  type AccessLink,
+  type PresetRoleKey,
+} from '@coderog/contracts';
 import type pg from 'pg';
 import { loadAddress } from '../config/config.js';
 import { hashPassword, hashToken, newToken } from '../modules/identity/index.js';
@@ -81,6 +86,48 @@ export async function inviteOwner(client: pg.Client, flags: OwnerFlags): Promise
       expiresAt: expiresAt.toISOString(),
     };
   });
+}
+
+/** The first way into platform administration, and the way back in when every super admin is locked out. */
+export async function invitePlatformAdmin(
+  client: pg.Client,
+  flags: Pick<OwnerFlags, 'name' | 'email'>,
+): Promise<AccessLink> {
+  const person = newPlatformAdminSchema.parse({
+    displayName: flags.name,
+    email: flags.email,
+    role: 'super_admin',
+  });
+  const address = loadAddress();
+  if (address.TENANCY_MODE !== 'multi') {
+    throw new Error('Platform administration needs TENANCY_MODE=multi.');
+  }
+  await client.query('BEGIN');
+  try {
+    const { rows } = await client.query<{ id: string }>(
+      `INSERT INTO platform_admins AS a (display_name, email, role) VALUES ($1, $2, 'super_admin')
+       ON CONFLICT (email) DO UPDATE SET updated_at = now()
+         WHERE a.role = 'super_admin' AND a.status <> 'disabled'
+       RETURNING id`,
+      [person.displayName, person.email],
+    );
+    if (!rows[0]) throw new Error('This account exists and is not an active super admin.');
+    const token = newToken();
+    const expiresAt = new Date(Date.now() + 24 * 3_600_000);
+    await client.query(
+      `INSERT INTO platform_tokens (admin_id, purpose, token_hash, expires_at)
+       VALUES ($1, 'set_password', $2, $3)`,
+      [rows[0].id, hashToken(token), expiresAt],
+    );
+    await client.query('COMMIT');
+    return {
+      url: new URL(`/set-password#${token}`, address.PUBLIC_URL).href,
+      expiresAt: expiresAt.toISOString(),
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  }
 }
 
 export function newPassword(): string {

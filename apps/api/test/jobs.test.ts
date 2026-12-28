@@ -1,5 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Worker } from '../src/modules/jobs/index.js';
 import {
   addPerson,
@@ -136,6 +137,90 @@ it('gives each job to one worker', async () => {
     c.query('SELECT DISTINCT attempts FROM jobs WHERE tenant_id = $1', [own.id]),
   );
   expect(rows).toEqual([{ attempts: 1 }]);
+});
+
+describe('signing up', () => {
+  const platform = () => caller(app, 'lms.test');
+  const open = (value: boolean) =>
+    withClient(OWNER_URL, (client) =>
+      client.query('UPDATE platform_settings SET signup_open = $1', [value]),
+    );
+  const request = (slug: string) => ({
+    name: 'Kumari Science',
+    slug,
+    type: 'individual_tutor',
+    locale: 'ta',
+    timeZone: 'Asia/Colombo',
+    currency: 'LKR',
+    ownerName: 'Kumari',
+    ownerEmail: `${slug}@example.com`,
+  });
+  const newSlug = () => `s-${randomBytes(6).toString('hex')}`;
+  const linkFor = async (slug: string) => {
+    await workUntilEmpty();
+    const [mail] = await mailTo(`${slug}@example.com`);
+    const link = new URL(/http\S+/.exec(mail!.Text)![0]);
+    expect(link.href).toMatch(/^http:\/\/lms\.test\/confirm#/);
+    return link.hash.slice(1);
+  };
+  const confirm = (token: string, extra: object = {}) =>
+    platform()('POST', '/platform/signup/confirm', {
+      token,
+      password: 'a much better one',
+      ...extra,
+    });
+
+  it('is closed until a super admin opens it', async () => {
+    await open(false);
+    const reply = await platform()('POST', '/platform/signup', request(newSlug()));
+    expect(reply.json()).toMatchObject({ status: 403, code: 'signup_closed' });
+  });
+
+  it('gives a new tutor their own site after they confirm their address', async () => {
+    await open(true);
+    const slug = newSlug();
+    const reply = await platform()('POST', '/platform/signup', request(slug));
+    expect([reply.statusCode, reply.body]).toEqual([202, '']);
+    // Nothing exists before the address is confirmed.
+    const site = caller(app, `${slug}.lms.test`);
+    expect((await site('GET', '/site')).statusCode).toBe(404);
+
+    const token = await linkFor(slug);
+    const weak = await confirm(token, { password: 'password123' });
+    expect(weak.json()).toMatchObject({ code: 'weak_password' });
+    const replies = await Promise.all([confirm(token), confirm(token)]);
+    expect(replies.map((item) => item.statusCode).sort()).toEqual([200, 410]);
+    const done = replies.find((item) => item.statusCode === 200)!;
+    expect(done.json()).toEqual({ url: `http://${slug}.lms.test/login` });
+
+    expect((await site('GET', '/site')).json()).toMatchObject({
+      name: 'Kumari Science',
+      defaultLocale: 'ta',
+    });
+    const login = await site('POST', '/auth/login', {
+      identifier: `${slug}@example.com`,
+      password: 'a much better one',
+    });
+    const owner = caller(app, `${slug}.lms.test`, login.cookies[0]!.value);
+    expect((await owner('GET', '/organization/settings')).statusCode).toBe(200);
+  });
+
+  it('lets people choose another address when theirs was taken in the meantime', async () => {
+    await open(true);
+    const slug = newSlug();
+    await platform()('POST', '/platform/signup', request(slug));
+    const token = await linkFor(slug);
+    await withClient(OWNER_URL, (client) =>
+      client.query(
+        `INSERT INTO tenants (cell_id, slug, name, type) VALUES ('main', $1, 'Faster', 'institute')`,
+        [slug],
+      ),
+    );
+    const taken = await platform()('POST', '/platform/signup', request(slug));
+    expect(taken.json()).toMatchObject({ code: 'slug_taken' });
+    expect((await confirm(token)).json()).toMatchObject({ code: 'slug_taken' });
+    expect((await confirm(token, { slug: `${slug}-2` })).statusCode).toBe(200);
+  });
 });
 
 it('cannot queue work without a tenant', async () => {

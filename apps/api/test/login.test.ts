@@ -1,9 +1,9 @@
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { DeviceList, SessionInfo } from '@coderog/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { currentStep, totpCode } from '../src/modules/identity/totp.js';
 import {
   addPerson,
+  appCode,
   asOwner,
   caller,
   freshTenant,
@@ -45,19 +45,11 @@ const log = (person: Pick<Person, 'id'>) =>
     return rows;
   });
 
-/** The six digits of the app, with the step they belong to. */
-function code(secretText: string, offset = 0): string {
-  const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  const bits = [...secretText].map((c) => letters.indexOf(c).toString(2).padStart(5, '0')).join('');
-  const bytes = (bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2));
-  return totpCode(Buffer.from(bytes), currentStep() + offset);
-}
-
 async function turnOnTwoFactor(person: Person) {
   const setup = await person.call('POST', '/me/two-factor/setup', { password: PASSWORD });
   const { secret } = setup.json<{ secret: string }>();
   // One step back, so the current step is still unused for the test itself.
-  const enabled = await person.call('POST', '/me/two-factor/enable', { code: code(secret, -1) });
+  const enabled = await person.call('POST', '/me/two-factor/enable', { code: appCode(secret, -1) });
   expect(enabled.statusCode).toBe(200);
   return { secret, recoveryCodes: enabled.json<{ recoveryCodes: string[] }>().recoveryCodes };
 }
@@ -281,7 +273,7 @@ describe('two-factor login', () => {
     expect(first.json()).toMatchObject({ status: 'two_factor_required' });
     expect(first.cookies).toEqual([]);
 
-    const digits = code(secret);
+    const digits = appCode(secret);
     const finish = async (value: string) =>
       visitor('POST', '/auth/two-factor', { challenge: await challenge(person), code: value });
     const wrong = digits === '000000' ? '111111' : '000000';

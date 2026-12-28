@@ -14,6 +14,17 @@ export type TenantType = z.infer<typeof tenantTypeSchema>;
 
 export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a colour such as #1d4ed8');
 
+export const timeZoneSchema = z.string().refine((zone) => {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: zone }));
+  } catch {
+    return false;
+  }
+}, 'Use a time zone such as Asia/Colombo');
+export const currencySchema = z
+  .string()
+  .refine((code) => Intl.supportedValuesOf('currency').includes(code), 'Use a code such as LKR');
+
 /** Public details of a tenant's site: safe to show to visitors who are not signed in. */
 export const siteSchema = z.object({
   name: z.string(),
@@ -55,3 +66,18 @@ export const problemSchema = z.object({
   retryAfterSeconds: z.number().int().optional(),
 });
 export type Problem = z.infer<typeof problemSchema>;
+
+/** Public details of the platform's own site, where organizations sign up. */
+export const platformSiteSchema = z.object({
+  name: z.string(),
+  baseDomain: z.string(),
+  signupOpen: z.boolean(),
+});
+export type PlatformSite = z.infer<typeof platformSiteSchema>;
+
+/** What the server places in every page, so it can draw the first screen without a request. */
+export type Bootstrap = { locale: Locale } & (
+  | { kind: 'site'; site: Site }
+  | { kind: 'platform'; platform: PlatformSite }
+  | { kind: 'unavailable'; reason: 'tenant_not_found' | 'tenant_suspended' }
+);

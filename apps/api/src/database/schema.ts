@@ -1,3 +1,4 @@
+import type { NewOrganization, TenantType } from '@coderog/contracts';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -134,6 +135,109 @@ export const auditLogs = pgTable('audit_logs', {
     .primaryKey()
     .default(sql`uuidv7()`),
   tenantId: uuid('tenant_id').notNull(),
+  action: text('action').notNull(),
+  actorId: uuid('actor_id'),
+  actorName: text('actor_name'),
+  targetId: uuid('target_id'),
+  targetName: text('target_name'),
+  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  ipAddress: text('ip_address'),
+  requestId: text('request_id'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const tenantLogos = pgTable('tenant_logos', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  mimeType: text('mime_type').notNull(),
+  content: bytea('content').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+/** Platform tables. Only the platform module can reach them, through its own database role. */
+export const tenants = pgTable('tenants', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  cellId: text('cell_id').notNull(),
+  slug: text('slug').notNull(),
+  name: text('name').notNull(),
+  type: text('type').$type<TenantType>().notNull(),
+  status: text('status', { enum: ['active', 'suspended'] })
+    .notNull()
+    .default('active'),
+  statusNote: text('status_note').notNull().default(''),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const tenantDomains = pgTable('tenant_domains', {
+  hostname: text('hostname').primaryKey(),
+  tenantId: uuid('tenant_id').notNull(),
+  verifiedAt: instant('verified_at'),
+});
+
+export const platformSettings = pgTable('platform_settings', {
+  signupOpen: boolean('signup_open').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const platformAdmins = pgTable('platform_admins', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  displayName: text('display_name').notNull(),
+  email: text('email').notNull(),
+  role: text('role', { enum: ['super_admin', 'platform_admin'] }).notNull(),
+  status: text('status', { enum: ['invited', 'active', 'disabled'] })
+    .notNull()
+    .default('invited'),
+  passwordHash: text('password_hash'),
+  totpSecret: bytea('totp_secret'),
+  totpEnabledAt: instant('totp_enabled_at'),
+  totpLastStep: bigint('totp_last_step', { mode: 'number' }).notNull().default(0),
+  lastLoginAt: instant('last_login_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const platformSessions = pgTable('platform_sessions', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  adminId: uuid('admin_id').notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  lastSeenAt: instant('last_seen_at').notNull().defaultNow(),
+  expiresAt: instant('expires_at').notNull(),
+});
+
+export const platformTokens = pgTable('platform_tokens', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  adminId: uuid('admin_id').notNull(),
+  purpose: text('purpose', { enum: ['set_password', 'login_challenge'] }).notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  expiresAt: instant('expires_at').notNull(),
+});
+
+export const platformRecoveryCodes = pgTable('platform_recovery_codes', {
+  adminId: uuid('admin_id').notNull(),
+  codeHash: bytea('code_hash').notNull(),
+});
+
+export const platformSignups = pgTable('platform_signups', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  request: jsonb('request').$type<NewOrganization>().notNull(),
+  tokenHash: bytea('token_hash'),
+  expiresAt: instant('expires_at').notNull(),
+});
+
+export const platformAuditLogs = pgTable('platform_audit_logs', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
   action: text('action').notNull(),
   actorId: uuid('actor_id'),
   actorName: text('actor_name'),

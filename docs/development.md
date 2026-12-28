@@ -39,5 +39,5 @@ read it at <http://localhost:8025>. Settings are in `.env.development`.
 | `pnpm test`      | Rules, API and tenant isolation, through PgBouncer                             |
 | `pnpm e2e`       | Browser, accessibility, phone and right-to-left tests against a running server |
 
-`pnpm e2e` uses port 3000, or `E2E_PORT`, and the demo password above, or `DEMO_PASSWORD`. Run `pnpm --filter @coderog/web exec playwright install
+`pnpm e2e` also needs the worker, for email. It uses port 3000, or `E2E_PORT`, and the demo password above, or `DEMO_PASSWORD`. Run `pnpm --filter @coderog/web exec playwright install
 chromium` once first.

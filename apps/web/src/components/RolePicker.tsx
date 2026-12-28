@@ -49,7 +49,7 @@ export function RolePicker({
   onChange: (value: RoleChoice) => void;
 }) {
   const { t } = useTranslation();
-  const site = useSite();
+  const { site } = useSite();
   return (
     <>
       <Select

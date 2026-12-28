@@ -1,5 +1,6 @@
 import {
   type ComponentProps,
+  Fragment,
   type ReactNode,
   type SubmitEvent,
   useEffect,
@@ -10,7 +11,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import type { ApiError } from '../api';
 import { textFor } from '../i18n';
-import { useSite } from '../session';
+import type { useMore } from '../hooks';
+import { useApp } from '../session';
 
 /** A screen with its title. Moves focus there, so a screen reader announces the new page. */
 export function Page({
@@ -23,11 +25,11 @@ export function Page({
   first?: boolean;
   children: ReactNode;
 }) {
-  const site = useSite();
+  const { name } = useApp();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    document.title = first ? site.name : `${title} · ${site.name}`;
-  }, [first, title, site.name]);
+    document.title = first ? name : `${title} · ${name}`;
+  }, [first, title, name]);
   useEffect(() => heading.current?.focus(), []);
   return (
     <>
@@ -72,7 +74,7 @@ export function Field({
       </label>
       <input
         id={id}
-        className={CONTROL}
+        className={`${CONTROL} ${input.type === 'file' ? 'py-2' : ''}`}
         aria-describedby={hint ? `${id}-hint` : undefined}
         {...input}
       />
@@ -264,11 +266,60 @@ export function CopyBox({ label, text }: { label: string; text: string }) {
   );
 }
 
-export function useDateTime(): (iso: string) => string {
+/** A few numbers, side by side. */
+export function Totals({ items }: { items: [string, number][] }) {
   const { i18n } = useTranslation();
-  const format = new Intl.DateTimeFormat(i18n.language, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
-  return (iso) => format.format(new Date(iso));
+  const format = new Intl.NumberFormat(i18n.language);
+  return (
+    <dl className="mt-6 grid max-w-2xl grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-4">
+      {items.map(([label, value]) => (
+        <div
+          key={label}
+          className="flex flex-col-reverse justify-end rounded-lg border border-slate-200 bg-white p-4"
+        >
+          <dt className="text-sm text-slate-600">{label}</dt>
+          <dd className="text-2xl font-semibold">{format.format(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Names with their values. */
+export function Details({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
+      {items.map(([label, value], index) => (
+        <Fragment key={index}>
+          <dt className="text-slate-600">{label}</dt>
+          <dd className="min-w-0 break-words">
+            <bdi>{value}</bdi>
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** The end of a long list. */
+export function More({
+  list,
+}: {
+  list: Pick<ReturnType<typeof useMore>, 'more'> & {
+    data?: { nextCursor: string | null } | undefined;
+  };
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {list.data?.nextCursor && (
+        <div className="mt-4">
+          <Button disabled={list.more.busy} onClick={() => void list.more.run()}>
+            {t('showMore')}
+          </Button>
+        </div>
+      )}
+      <ErrorMessage error={list.more.error} />
+    </>
+  );
 }
