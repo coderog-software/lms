@@ -26,3 +26,8 @@ services:
       replicas: ${APP_SERVERS:-2}
     depends_on:
       pooler: { condition: service_healthy }
+  worker:
+    environment:
+      DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@pooler:5432/coderog
+    depends_on:
+      pooler: { condition: service_healthy }

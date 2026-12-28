@@ -1,5 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { chooseLocale, LOCALES } from '@coderog/contracts';
+import {
+  AUDIT_ACTIONS,
+  chooseLocale,
+  LOCALES,
+  PERMISSIONS,
+  PRESET_ROLE_KEYS,
+} from '@coderog/contracts';
 import { describe, expect, it } from 'vitest';
 import { readableTextOn } from '../src/color';
 
@@ -25,6 +31,30 @@ describe('translations', () => {
       expect(translated[key]?.trim(), key).toBeTruthy();
       expect(placeholders(translated[key]), key).toEqual(placeholders(text));
     }
+  });
+});
+
+describe('texts for values from the server', () => {
+  const english = read('en.json');
+  it.each([
+    ['permission', PERMISSIONS],
+    ['role', PRESET_ROLE_KEYS],
+    ['audit', AUDIT_ACTIONS],
+  ])('name every %s', (group, values) => {
+    expect(values.filter((value) => !english[`${group}.${value}`])).toEqual([]);
+  });
+
+  it('explain every error about accounts', () => {
+    const source = new URL('../../api/src/modules/identity/', import.meta.url);
+    const code = readdirSync(source)
+      .map((name) => readFileSync(new URL(name, source), 'utf8'))
+      .join('');
+    const errors = [
+      ...code.matchAll(/ProblemException\(\s*\d{3},\s*'(\w+)'/g),
+      ...code.matchAll(/^\s+\w+: \[\s*'(\w+)',/gm),
+    ].map((match) => match[1]!);
+    expect(errors.length).toBeGreaterThan(20);
+    expect(errors.filter((error) => !english[`error.${error}`])).toEqual([]);
   });
 });
 

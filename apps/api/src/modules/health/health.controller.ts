@@ -2,8 +2,10 @@ import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { DatabasePool } from '../../database/database.module.js';
 import { ProblemException } from '../../http/problem.js';
+import { Public } from '../access/index.js';
 
 @ApiExcludeController()
+@Public()
 @Controller('health')
 export class HealthController {
   constructor(@Inject(DatabasePool) private readonly database: DatabasePool) {}

@@ -1,4 +1,4 @@
-# Throwaway database and connection pooler for the automated tests.
+# Throwaway database, connection pooler and mailbox for tests and development.
 name: coderog-test
 services:
   db:
@@ -29,3 +29,7 @@ services:
       MAX_CLIENT_CONN: '200'
     ports: ['127.0.0.1:56432:5432']
     depends_on: { db: { condition: service_healthy } }
+  # Catches all email. Read it at http://localhost:8025.
+  mail:
+    image: axllent/mailpit:v1.35
+    ports: ['127.0.0.1:1025:1025', '127.0.0.1:8025:8025']

@@ -1,21 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page, test } from '@playwright/test';
-
-const PORT = process.env.E2E_PORT ?? '3000';
-const TUTOR = `http://nimali.localhost:${PORT}`;
-const NETWORK = `http://brightpath.localhost:${PORT}`;
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page }).analyze();
-  expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map((n) => n.html) }))).toEqual([]);
-}
-
-async function expectNoSidewaysScroll(page: Page) {
-  const extra = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(extra).toBe(0);
-}
+import { expect, test } from '@playwright/test';
+import { expectAccessible, expectNoSidewaysScroll, NETWORK, TUTOR } from './support';
 
 test('each address shows its own organization', async ({ page }) => {
   await page.goto(TUTOR);

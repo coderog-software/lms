@@ -8,7 +8,8 @@ for one tutor.
 ## HTTPS and your own address
 
 1. Point your domain's DNS at the server, and open ports 80 and 443.
-2. Set `BASE_DOMAIN` in `.env`, such as `classes.example.com`.
+2. Set `BASE_DOMAIN` in `.env`, such as `classes.example.com`. Links in emails then start with
+   `https://`. Set `PUBLIC_URL` only if people use another address.
 3. Start with the web server included:
 
 ```sh
@@ -17,6 +18,24 @@ docker compose -f compose.yaml -f compose.https.yaml up -d --build
 
 Certificates are requested on the first visit. With many organizations, also point
 `*.BASE_DOMAIN` at the server.
+
+## The first owner
+
+Every organization needs an owner. This prints a one-time link for choosing a password:
+
+```sh
+docker compose run --rm migrate node dist/cli/main.js owner:invite \
+  --slug main --name "Nimali Perera" --email nimali@example.com
+```
+
+`--slug` is `main` in single mode. Use `--username` for someone without email. Run it again to get a
+new link if every owner is locked out.
+
+## Email
+
+Set `SMTP_URL` and `MAIL_FROM` in `.env` to send invitations and password resets. Without them, staff
+create one-time links on a person's page and hand them over. The `worker` container sends the email;
+`docker compose logs worker` shows problems.
 
 ## Organizations
 
@@ -51,12 +70,13 @@ docker compose exec -T db pg_dump -U postgres -Fc coderog > coderog.dump
 Restore into an empty database:
 
 ```sh
-docker compose stop app
+docker compose stop app worker
 docker compose exec -T db pg_restore -U postgres -d coderog --clean --if-exists < coderog.dump
-docker compose start app
+docker compose start app worker
 ```
 
-Keep copies on another machine, along with `.env`.
+Keep copies on another machine, along with `.env`. Without its `APP_KEY`, two-factor codes from a
+restored database don't work; people then need a recovery code or a reset.
 
 ## Upgrades
 
@@ -67,10 +87,17 @@ git pull
 docker compose up -d --build
 ```
 
+An `.env` from before accounts existed needs an `APP_KEY`:
+
+```sh
+echo "APP_KEY=$(openssl rand -hex 32)" >> .env
+```
+
 Database updates run before the new version starts. Use the same `-f` files that you started with.
 
 ## Behind another web server
 
 If something else handles HTTPS, forward requests to port 3000 and keep the original `Host` header.
-Set `TRUST_PROXY=true` for the app only if that server overwrites `X-Forwarded-*` headers. Don't
+Set `TRUST_PROXY=true` for the app only if that server overwrites `X-Forwarded-*` headers. Secure
+cookies and limits on password guessing depend on it. Also set `PUBLIC_URL` to the `https://` address. Don't
 forward `/internal/`.

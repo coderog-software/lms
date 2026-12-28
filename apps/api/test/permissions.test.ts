@@ -1,0 +1,174 @@
+import { type INestApplicationContext, RequestMethod } from '@nestjs/common';
+import { ModulesContainer } from '@nestjs/core';
+import type { NestFastifyApplication } from '@nestjs/platform-fastify';
+import { PRESET_ROLE_KEYS, type PresetRoleKey } from '@coderog/contracts';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ACCESS_RULE, type AccessRule } from '../src/modules/access/index.js';
+import {
+  addPerson,
+  asOwner,
+  caller,
+  freshTenant,
+  type Person,
+  startApp,
+  type TestTenant,
+} from './support.js';
+
+let app: NestFastifyApplication;
+let tenant: TestTenant;
+let people: Record<PresetRoleKey, Person>;
+
+beforeAll(async () => {
+  app = await startApp();
+  tenant = await freshTenant();
+  const all = await Promise.all(
+    PRESET_ROLE_KEYS.map(async (preset) => [preset, await addPerson(app, tenant, [{ preset }])]),
+  );
+  people = Object.fromEntries(all);
+});
+afterAll(() => app.close());
+
+const NOBODY = '00000000-0000-7000-8000-000000000000';
+const OWNER_ADMIN: PresetRoleKey[] = ['owner', 'admin'];
+const MANAGERS: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'support_staff'];
+const READERS: PresetRoleKey[] = [...MANAGERS, 'academic_coordinator'];
+
+/**
+ * Written out by hand on purpose: if the code gives a role more or less than this, a test fails.
+ * Requests are harmless or aimed at a record that does not exist, so an allowed call answers with
+ * something other than 401 or 403.
+ */
+const MATRIX: [
+  string,
+  'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+  string,
+  PresetRoleKey[],
+  object?,
+][] = [
+  ['see people', 'GET', '/users', [...READERS, 'accountant']],
+  ['see one person', 'GET', `/users/${NOBODY}`, [...READERS, 'accountant']],
+  ['change people', 'PATCH', `/users/${NOBODY}`, MANAGERS, { displayName: 'New name' }],
+  ['add people', 'POST', '/users', MANAGERS, {}],
+  ['create an access link', 'POST', `/users/${NOBODY}/access-link`, MANAGERS],
+  ['reset two-factor login', 'DELETE', `/users/${NOBODY}/two-factor`, MANAGERS],
+  ['see roles to give', 'GET', '/users/assignable-roles', MANAGERS],
+  [
+    'give a role',
+    'POST',
+    `/users/${NOBODY}/roles`,
+    MANAGERS,
+    { role: { preset: 'student' }, orgUnitId: null },
+  ],
+  ['take a role away', 'DELETE', `/users/${NOBODY}/roles/${NOBODY}`, MANAGERS],
+  ['see roles', 'GET', '/roles', READERS],
+  ['create a role', 'POST', '/roles', OWNER_ADMIN, {}],
+  ['change a role', 'PUT', `/roles/${NOBODY}`, OWNER_ADMIN, { name: 'Role', permissions: [] }],
+  ['delete a role', 'DELETE', `/roles/${NOBODY}`, OWNER_ADMIN],
+  ['read the activity log', 'GET', '/audit-logs', OWNER_ADMIN],
+  ['see sign-in rules', 'GET', '/security-settings', OWNER_ADMIN],
+  [
+    'change sign-in rules',
+    'PUT',
+    '/security-settings',
+    OWNER_ADMIN,
+    { staffTwoFactorRequired: false },
+  ],
+  ['see their own session', 'GET', '/auth/session', PRESET_ROLE_KEYS],
+  ['see their own devices', 'GET', '/me/sessions', PRESET_ROLE_KEYS],
+];
+
+describe.each(PRESET_ROLE_KEYS)('%s', (role) => {
+  it.each(
+    MATRIX.map(([name, method, url, allowed, payload]) => ({
+      name: `${allowed.includes(role) ? 'may' : 'may not'} ${name}`,
+      method,
+      url,
+      payload,
+      allowed: allowed.includes(role),
+    })),
+  )('$name', async ({ method, url, payload, allowed }) => {
+    const response = await people[role].call(method, url, payload);
+    if (allowed) expect([200, 400, 404]).toContain(response.statusCode);
+    else expect([response.statusCode, response.json().code]).toEqual([403, 'forbidden']);
+  });
+});
+
+describe('every route', () => {
+  const PUBLIC = [
+    'GET /api/v1/site',
+    'GET /api/v1/site/branches',
+    'GET /api/v1/site/branches/:id',
+    'GET /health/live',
+    'GET /health/ready',
+    'GET /internal/tls-check',
+    'POST /api/v1/auth/login',
+    'POST /api/v1/auth/password',
+    'POST /api/v1/auth/password-reset',
+    'POST /api/v1/auth/two-factor',
+  ];
+
+  it('has an access rule, and only the listed ones are public', () => {
+    const all = routes(app);
+    expect(all.length).toBeGreaterThan(PUBLIC.length);
+    expect(all.filter((route) => !route.rule)).toEqual([]);
+    expect(
+      all
+        .filter((r) => r.rule?.kind === 'public')
+        .map((r) => r.name)
+        .sort(),
+    ).toEqual(PUBLIC);
+  });
+
+  it('is checked in the matrix when it needs a permission', () => {
+    const checked = MATRIX.map(
+      ([, method, url]) => `${method} /api/v1${url.replaceAll(NOBODY, ':id')}`,
+    );
+    const needed = routes(app)
+      .filter((route) => route.rule?.kind === 'permission')
+      .map((route) => route.name.replace(':assignmentId', ':id'));
+    expect(needed.filter((name) => !checked.includes(name))).toEqual([]);
+  });
+
+  it('refuses visitors who are not signed in', async () => {
+    for (const { rule, name } of routes(app)) {
+      if (rule?.kind === 'public') continue;
+      const [method, path = ''] = name.split(' ');
+      const url = path.replace('/api/v1', '').replace(/:\w+/g, NOBODY);
+      const response = await caller(app, tenant.host)(method as 'GET', url);
+      expect([name, response.statusCode]).toEqual([name, 401]);
+    }
+  });
+});
+
+it('a changed role takes effect on the next request', async () => {
+  const person = await addPerson(app, tenant, [{ preset: 'admin' }]);
+  expect((await person.call('GET', '/audit-logs')).statusCode).toBe(200);
+  await asOwner(tenant, (client) =>
+    client.query('DELETE FROM role_assignments WHERE user_id = $1', [person.id]),
+  );
+  expect((await person.call('GET', '/audit-logs')).statusCode).toBe(403);
+});
+
+function routes(context: INestApplicationContext) {
+  const found: { name: string; rule: AccessRule | undefined }[] = [];
+  for (const module of context.get(ModulesContainer).values()) {
+    for (const { metatype } of module.controllers.values()) {
+      if (typeof metatype !== 'function') continue;
+      const base = Reflect.getMetadata('path', metatype) as string;
+      const prototype = metatype.prototype as Record<string, unknown>;
+      for (const key of Object.getOwnPropertyNames(prototype)) {
+        const handler = prototype[key];
+        if (typeof handler !== 'function') continue;
+        const method = Reflect.getMetadata('method', handler) as RequestMethod | undefined;
+        if (method === undefined) continue;
+        const path = `/${base}/${Reflect.getMetadata('path', handler) as string}`;
+        found.push({
+          name: `${RequestMethod[method]} ${path.replace(/\/+/g, '/').replace(/\/$/, '')}`,
+          rule: (Reflect.getMetadata(ACCESS_RULE, handler) ??
+            Reflect.getMetadata(ACCESS_RULE, metatype)) as AccessRule | undefined,
+        });
+      }
+    }
+  }
+  return found;
+}

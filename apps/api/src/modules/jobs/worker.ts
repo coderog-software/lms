@@ -1,0 +1,84 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import { APP_CONFIG, type AppConfig } from '../../config/config.js';
+import { DatabasePool } from '../../database/database.module.js';
+import { runAsTenant, type Tenant } from '../tenancy/index.js';
+import type { JobPayloads, JobType } from './job-queue.js';
+
+type Handler<T extends JobType> = (payload: JobPayloads[T]) => Promise<void>;
+
+interface JobRow {
+  id: string;
+  type: JobType;
+  payload: never;
+  attempts: number;
+  tenant_id: string;
+  slug: string;
+  name: string;
+  tenant_type: Tenant['type'];
+  status: Tenant['status'];
+  cell_id: string;
+}
+
+const IDLE_MS = 1_000;
+
+/** Runs queued work, one job at a time, each as the tenant that queued it. */
+@Injectable()
+export class Worker {
+  private readonly log = new Logger(Worker.name);
+  private readonly handlers = new Map<JobType, Handler<JobType>>();
+
+  constructor(
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(DatabasePool) private readonly database: DatabasePool,
+  ) {}
+
+  /** Modules register the work they know how to do when the application starts. */
+  handle<T extends JobType>(type: T, handler: Handler<T>): void {
+    this.handlers.set(type, handler as unknown as Handler<JobType>);
+  }
+
+  /** Works until the signal stops it. A job in progress is finished first. */
+  async run(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      let worked = false;
+      try {
+        worked = await this.runOne();
+      } catch (error) {
+        this.log.error({ err: error }, 'The job queue is unavailable');
+      }
+      if (!worked) await sleep(IDLE_MS, undefined, { signal }).catch(() => undefined);
+    }
+  }
+
+  /** Returns false when there was nothing to do. */
+  async runOne(): Promise<boolean> {
+    const { rows } = await this.database.pool.query<JobRow>('SELECT * FROM claim_job($1)', [
+      this.config.CELL_ID,
+    ]);
+    const job = rows[0];
+    if (!job) return false;
+
+    const tenant: Tenant = {
+      id: job.tenant_id,
+      slug: job.slug,
+      name: job.name,
+      type: job.tenant_type,
+      status: job.status,
+      cellId: job.cell_id,
+    };
+    const summary = { job: job.id, type: job.type, tenant: job.slug, attempt: job.attempts };
+    let failure: string | null = null;
+    try {
+      const handler = this.handlers.get(job.type);
+      if (!handler) throw new Error(`Nothing handles ${job.type} jobs`);
+      await runAsTenant(tenant, () => handler(job.payload));
+      this.log.log(summary, 'Job done');
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+      this.log.error({ ...summary, err: error }, 'Job failed');
+    }
+    await this.database.pool.query('SELECT finish_job($1, $2)', [job.id, failure]);
+    return true;
+  }
+}

@@ -4,9 +4,8 @@ An open-source learning management system for one tutor, or for a network of ins
 countries. One installation can host many organizations (tenants), each with its own data, branding
 and web address.
 
-> **Status: early development.** The foundation is built: tenant isolation, branches, four
-> languages and Docker hosting. There is no sign-in and there are no courses yet, so don't use it
-> with real students. See the [roadmap](#roadmap).
+> **Status: early development.** Tenant isolation, accounts, roles, four languages and Docker
+> hosting are built. There are no courses yet, so don't use it with real students. See the [roadmap](#roadmap).
 
 ## Try it
 
@@ -17,9 +16,11 @@ git clone https://github.com/coderog-software/lms.git
 cd lms
 ./setup.sh                      # creates .env with random passwords
 docker compose up -d --build
+docker compose run --rm migrate node dist/cli/main.js owner:invite --name "Your Name" --username owner
 ```
 
-Open <http://localhost:3000>. To change the name, language, time zone or colour, edit `.env` before
+The last command prints a one-time link. Open it, choose a password and sign in as `owner`. The site
+is at <http://localhost:3000>. To change the name, language, time zone or colour, edit `.env` before
 the first start.
 
 ### Try many organizations on one server
@@ -31,12 +32,16 @@ docker compose up -d --build
 docker compose run --rm migrate node dist/cli/main.js demo:seed
 ```
 
+The second command prints the password for the demo accounts. Sign in with a role's name, such as
+`owner`, `branch_manager`, `teacher` or `student`.
+
 - <http://nimali.localhost:3000>: a solo maths tutor
 - <http://brightpath.localhost:3000>: an institute with branches in three countries
 
 ## Guides
 
 - [Hosting](docs/hosting.md): HTTPS, custom domains, more servers, backups and upgrades
+- [Accounts and permissions](docs/accounts.md): signing in, roles and who can change whom
 - [Architecture](docs/architecture.md): tenant isolation and module rules
 - [Development](docs/development.md): run, test and change the code
 - [Contributing](CONTRIBUTING.md) and [security reports](SECURITY.md)
@@ -46,7 +51,7 @@ The API is described at `/api/docs` on a running server.
 ## Roadmap
 
 1. **Foundation: built**
-2. Accounts and permissions
+2. **Accounts and permissions: built**
 3. Tenants and platform administration
 4. Courses, lessons and enrollment (first usable release)
 5. Classes, timetables and attendance

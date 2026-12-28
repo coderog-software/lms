@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { ApiResponse } from '@nestjs/swagger';
+import { ApiBody, ApiQuery, ApiResponse } from '@nestjs/swagger';
 import { problemSchema } from '@coderog/contracts';
 import { z } from 'zod';
 
@@ -24,3 +24,14 @@ export const ApiProblems = (...statuses: number[]) =>
       }),
     ),
   );
+
+/** Documents a request body or the query string. */
+export function ApiInput(schema: z.ZodType, place: 'body' | 'query' = 'body') {
+  const json = z.toJSONSchema(schema, { target: 'openapi-3.0', io: 'input' });
+  if (place === 'body') return ApiBody({ schema: json as OpenApiSchema });
+  return applyDecorators(
+    ...Object.entries(json.properties ?? {}).map(([name, property]) =>
+      ApiQuery({ name, required: false, schema: property as OpenApiSchema }),
+    ),
+  );
+}

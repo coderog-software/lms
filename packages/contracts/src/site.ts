@@ -26,6 +26,8 @@ export const siteSchema = z.object({
   enabledLocales: z.array(localeSchema).min(1),
   timeZone: z.string(),
   currency: z.string().length(3),
+  /** Whether the server can send email, such as password reset links. */
+  emailEnabled: z.boolean(),
 });
 export type Site = z.infer<typeof siteSchema>;
 
@@ -48,5 +50,8 @@ export const problemSchema = z.object({
   status: z.number().int(),
   code: z.string(),
   requestId: z.string(),
+  /** Names of the values that need fixing. */
+  fields: z.array(z.string()).optional(),
+  retryAfterSeconds: z.number().int().optional(),
 });
 export type Problem = z.infer<typeof problemSchema>;

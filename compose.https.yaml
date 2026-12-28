@@ -1,10 +1,17 @@
 # Adds a web server that gets HTTPS certificates automatically.
 #   docker compose -f compose.yaml -f compose.https.yaml up -d --build
 services:
+  migrate:
+    environment:
+      PUBLIC_URL: &url ${PUBLIC_URL:-https://${BASE_DOMAIN:-localhost}}
+  worker:
+    environment:
+      PUBLIC_URL: *url
   app:
     ports: !reset []
     environment:
       TRUST_PROXY: 'true'
+      PUBLIC_URL: *url
   proxy:
     image: caddy:2-alpine
     restart: unless-stopped

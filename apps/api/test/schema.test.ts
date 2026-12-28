@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { APP_URL, OWNER_URL, withClient } from './support.js';
 
 /** Tables that belong to the platform. Adding one here is a security decision. */
-const PLATFORM_TABLES = ['cells', 'schema_migrations', 'tenant_domains', 'tenants'];
+const PLATFORM_TABLES = ['cells', 'jobs', 'schema_migrations', 'tenant_domains', 'tenants'];
 
 interface TableRow {
   name: string;

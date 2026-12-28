@@ -3,6 +3,7 @@ import { localeSchema, tenantTypeSchema, hexColorSchema } from '@coderog/contrac
 import pg from 'pg';
 import { z } from 'zod';
 import { migrate } from '../database/migrate.js';
+import { newPassword, inviteOwner, seedDemoPeople } from './people.js';
 import { createTenant, seedDemo, type NewTenant } from './tenants.js';
 
 const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection as coderog_owner)
@@ -10,7 +11,11 @@ const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection 
   migrate          Apply pending database migrations
   tenant:create    --slug --name [--type] [--locale] [--locales a,b] [--time-zone] [--currency] [--color] [--domain]
                    --domain adds a custom domain and marks it as verified
-  demo:seed        Add two demo organizations. Safe to run again.
+  owner:invite     --name and --email or --username [--slug main]
+                   Creates an owner and prints a one-time link for choosing a password.
+                   For an existing owner, prints a new link.
+  demo:seed        Add two demo organizations with people in every role, and print their password.
+                   Running it again sets a new password. DEMO_PASSWORD chooses it.
 `;
 
 const { positionals, values } = parseArgs({
@@ -18,6 +23,8 @@ const { positionals, values } = parseArgs({
   options: {
     slug: { type: 'string' },
     name: { type: 'string' },
+    email: { type: 'string' },
+    username: { type: 'string' },
     type: { type: 'string', default: 'individual_tutor' },
     locale: { type: 'string', default: 'en' },
     locales: { type: 'string' },
@@ -63,7 +70,7 @@ function tenantFromFlags(): NewTenant {
 
 async function main(): Promise<void> {
   const [command] = positionals;
-  if (!command || !['migrate', 'tenant:create', 'demo:seed'].includes(command)) {
+  if (!command || !['migrate', 'tenant:create', 'owner:invite', 'demo:seed'].includes(command)) {
     process.stdout.write(HELP);
     process.exitCode = command === undefined ? 0 : 1;
     return;
@@ -80,9 +87,15 @@ async function main(): Promise<void> {
     } else if (command === 'tenant:create') {
       const created = await createTenant(client, tenantFromFlags(), values['if-missing']);
       console.log(created ? `Created ${values.slug}` : `${values.slug} already exists`);
+    } else if (command === 'owner:invite') {
+      const { url, expiresAt } = await inviteOwner(client, values);
+      console.log(`Open this link before ${expiresAt} to choose a password:\n\n${url}\n`);
     } else {
+      const password = process.env.DEMO_PASSWORD || newPassword();
       await seedDemo(client);
-      console.log('Demo organizations are ready: nimali and brightpath');
+      await seedDemoPeople(client, password);
+      console.log(`Demo organizations are ready: nimali and brightpath
+Sign in as owner, admin, teacher, student and so on (each role's name). Password: ${password}`);
     }
   } finally {
     await client.end();

@@ -6,6 +6,8 @@ import type en from './locales/en.json';
 declare module 'i18next' {
   interface CustomTypeOptions {
     resources: { translation: typeof en };
+    keySeparator: false;
+    nsSeparator: false;
   }
 }
 
@@ -23,6 +25,9 @@ export async function startTranslation(locale: Locale): Promise<void> {
   await i18next.use(initReactI18next).init({
     lng: locale,
     resources: {},
+    // Keys such as `error.invalid_login` are plain names, not nested objects.
+    keySeparator: false,
+    nsSeparator: false,
     interpolation: { escapeValue: false },
   });
   await load(locale);
@@ -36,4 +41,12 @@ export async function switchLocale(locale: Locale): Promise<void> {
   document.documentElement.dir = LOCALES[locale].direction;
   const secure = location.protocol === 'https:' ? '; Secure' : '';
   document.cookie = `lang=${locale}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
+}
+
+export type TextKey = keyof typeof en;
+
+/** Text for a value from the server, such as an error code. Falls back when there is none. */
+export function textFor(group: string, value: string, fallback: TextKey): string {
+  const key = `${group}.${value}` as TextKey;
+  return i18next.t(i18next.exists(key) ? key : fallback);
 }

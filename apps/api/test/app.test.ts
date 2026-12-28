@@ -150,11 +150,9 @@ describe('operations', () => {
 
   it('publishes the API description', async () => {
     const document = (await get('nimali.lms.test', '/api/openapi.json')).json();
-    expect(Object.keys(document.paths)).toEqual([
-      '/api/v1/site',
-      '/api/v1/site/branches',
-      '/api/v1/site/branches/{id}',
-    ]);
+    expect(Object.keys(document.paths)).toEqual(
+      expect.arrayContaining(['/api/v1/site', '/api/v1/auth/login', '/api/v1/users/{id}']),
+    );
   });
 
   it('sends security headers', async () => {

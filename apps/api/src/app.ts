@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
@@ -8,6 +9,7 @@ import { type FastifyInstance, LogController } from 'fastify';
 import { AppModule } from './app.module.js';
 import type { AppConfig } from './config/config.js';
 import { ProblemFilter } from './http/problem.js';
+import { registerSameOriginCheck } from './http/same-origin.js';
 import { registerWeb } from './http/web.js';
 import { SiteService } from './modules/organization/index.js';
 import { registerTenantHooks, TenantResolver } from './modules/tenancy/index.js';
@@ -54,7 +56,12 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
   });
   fastify.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
+    // Answers depend on who is signed in, so nothing in between may keep a copy.
+    if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
+  fastify.decorateRequest('auth', null);
+  await fastify.register(cookie);
+  registerSameOriginCheck(fastify);
   registerTenantHooks(fastify, app.get(TenantResolver), config.CELL_ID);
   fastify.addHook('onResponse', async (request, reply) => {
     if (request.url.startsWith('/health/')) return;

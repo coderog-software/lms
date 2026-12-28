@@ -34,6 +34,8 @@ jobs:
     env:
       TENANCY_MODE: multi
       CADDYFILE: http.Caddyfile
+      PUBLIC_URL: http://localhost
+      DEMO_PASSWORD: correct horse battery
       COMPOSE_FILE: compose.yaml:compose.https.yaml:compose.scale.yaml
     steps:
       - uses: actions/checkout@v7

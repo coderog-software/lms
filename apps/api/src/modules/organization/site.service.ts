@@ -3,11 +3,15 @@ import { siteSchema, type Branch, type Site } from '@coderog/contracts';
 import { asc } from 'drizzle-orm';
 import { orgUnits, tenantSettings } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
+import { Mailer } from '../mail/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 
 @Injectable()
 export class SiteService {
-  constructor(@Inject(TenantDb) private readonly db: TenantDb) {}
+  constructor(
+    @Inject(TenantDb) private readonly db: TenantDb,
+    @Inject(Mailer) private readonly mailer: Mailer,
+  ) {}
 
   async getSite(): Promise<Site> {
     const { name, type } = currentTenant();
@@ -20,6 +24,7 @@ export class SiteService {
       enabledLocales: settings.enabledLocales,
       timeZone: settings.timeZone,
       currency: settings.currency,
+      emailEnabled: this.mailer.enabled,
     });
   }
 

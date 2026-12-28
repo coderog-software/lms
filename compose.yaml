@@ -25,6 +25,9 @@ services:
     environment:
       DATABASE_OWNER_URL: postgres://coderog_owner:${OWNER_PASSWORD}@db:5432/coderog
       TENANCY_MODE: ${TENANCY_MODE:-single}
+      BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
+      PUBLIC_URL: &url ${PUBLIC_URL:-http://localhost:${HTTP_PORT:-3000}}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       TENANT_NAME: ${TENANT_NAME:-My Classes}
       TENANT_LANGUAGE: ${TENANT_LANGUAGE:-en}
       TENANT_LANGUAGES: ${TENANT_LANGUAGES:-en}
@@ -48,11 +51,27 @@ services:
   app:
     image: coderog-lms
     restart: unless-stopped
-    environment:
+    environment: &app-environment
       DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@db:5432/coderog
       TENANCY_MODE: ${TENANCY_MODE:-single}
       BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
+      PUBLIC_URL: *url
+      APP_KEY: ${APP_KEY:?Run ./setup.sh first, or see Upgrades in docs/hosting.md}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     ports: ['${HTTP_PORT:-3000}:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # Sends email and does other slow work, so that pages stay fast.
+  worker:
+    image: coderog-lms
+    restart: unless-stopped
+    command: [node, dist/worker.js]
+    environment:
+      <<: *app-environment
+      DATABASE_POOL_SIZE: '2'
+    healthcheck: { disable: true }
     depends_on:
       migrate: { condition: service_completed_successfully }
 

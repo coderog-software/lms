@@ -40,9 +40,11 @@ export function renderShell(
 /** Serves the built web interface. Every unknown page address gets the shell. */
 export async function registerWeb(
   app: FastifyInstance,
-  root: string,
+  webRoot: string,
   getSite: () => Promise<Site>,
 ): Promise<void> {
+  // Static files need an absolute folder.
+  const root = path.resolve(webRoot);
   const template = await readFile(path.join(root, 'index.html'), 'utf8');
 
   await app.register(fastifyStatic, {

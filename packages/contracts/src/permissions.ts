@@ -1,0 +1,60 @@
+/**
+ * Everything a role can allow. Code checks these, never role names. Later modules add
+ * their own, together with the preset roles that should have them.
+ */
+export const PERMISSIONS = [
+  'organization.own',
+  'security.manage',
+  'users.read',
+  'users.manage',
+  'roles.read',
+  'roles.assign',
+  'roles.manage',
+  'audit.read',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+/** These only make sense for the whole organization, so a branch role does not give them. */
+export const TENANT_WIDE_PERMISSIONS: readonly Permission[] = [
+  'organization.own',
+  'security.manage',
+  'roles.manage',
+  'audit.read',
+];
+
+interface PresetRole {
+  permissions: readonly Permission[];
+  /** `tenant`: always the whole organization. `any`: may be limited to a branch. */
+  scope: 'tenant' | 'any';
+  /** Staff can be made to use two-factor login. */
+  staff: boolean;
+}
+
+const everythingButOwnership = PERMISSIONS.filter((p) => p !== 'organization.own');
+
+/** Roles that come with CodeROG. They cannot be edited, but they can be copied. */
+export const PRESET_ROLES = {
+  owner: { permissions: PERMISSIONS, scope: 'tenant', staff: true },
+  admin: { permissions: everythingButOwnership, scope: 'tenant', staff: true },
+  branch_manager: {
+    permissions: ['users.read', 'users.manage', 'roles.read', 'roles.assign'],
+    scope: 'any',
+    staff: true,
+  },
+  academic_coordinator: { permissions: ['users.read', 'roles.read'], scope: 'any', staff: true },
+  teacher: { permissions: [], scope: 'any', staff: true },
+  assistant_teacher: { permissions: [], scope: 'any', staff: true },
+  accountant: { permissions: ['users.read'], scope: 'any', staff: true },
+  support_staff: {
+    permissions: ['users.read', 'users.manage', 'roles.read', 'roles.assign'],
+    scope: 'any',
+    staff: true,
+  },
+  student: { permissions: [], scope: 'any', staff: false },
+  parent: { permissions: [], scope: 'any', staff: false },
+} as const satisfies Record<string, PresetRole>;
+
+export type PresetRoleKey = keyof typeof PRESET_ROLES;
+export const PRESET_ROLE_KEYS = Object.keys(PRESET_ROLES) as PresetRoleKey[];
+
+export const presetRole = (key: PresetRoleKey): PresetRole => PRESET_ROLES[key];

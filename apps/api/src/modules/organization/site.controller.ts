@@ -9,9 +9,11 @@ import {
   type Site,
 } from '@coderog/contracts';
 import { ApiProblems, ApiResult } from '../../http/openapi.js';
+import { Public } from '../access/index.js';
 import { SiteService } from './site.service.js';
 
 @ApiTags('Site')
+@Public()
 @Controller('api/v1/site')
 export class SiteController {
   constructor(@Inject(SiteService) private readonly sites: SiteService) {}

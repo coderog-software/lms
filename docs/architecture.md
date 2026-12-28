@@ -7,6 +7,7 @@ CodeROG is a modular monolith: one application, split into modules with enforced
 | `apps/api`           | NestJS on Fastify, Drizzle for queries                            |
 | `apps/web`           | React, Tailwind CSS, i18next; built by Vite and served by the API |
 | `packages/contracts` | Zod schemas and types that both sides share                       |
+| Background work      | A worker process that takes jobs from PostgreSQL                  |
 | Database             | PostgreSQL 18, with plain SQL migrations                          |
 
 ## Tenant isolation
@@ -36,11 +37,30 @@ seconds.
 apps/api/src/modules/
 ├── tenancy/        Finds the tenant and guards the database
 ├── organization/   Settings, branding and branches
+├── access/         What a person may do, and the decorators that protect routes
+├── identity/       Signing in, sessions, people and roles
+├── audit/          The activity log
+├── jobs/           Background work
+├── mail/           Sends email
 └── health/         Checks for load balancers
 ```
 
 A module exposes what others may use in `index.ts`. `pnpm boundaries` fails when code reaches past
 it, uses the raw database pool, or creates an import cycle.
+
+## Protecting a route
+
+Every route needs `@Public()`, `@SignedIn()` or `@RequirePermission('...')`. A route without one is
+refused, and `permissions.test.ts` fails until each route is listed there with the roles that may use
+it. A permission can be limited to a branch, so the service must also check _where_ with
+`auth.access`. See [Accounts and permissions](accounts.md).
+
+## Background work
+
+Slow work, such as email, goes through `JobQueue.add()` in the same transaction as the change that
+causes it. The worker runs it as the right tenant and tries again after a failure, up to five times.
+Payloads hold ids, never personal details or secrets. A job can run twice if a worker stops halfway,
+so handlers must allow that.
 
 ## Adding a tenant table
 

@@ -10,6 +10,8 @@ export class ProblemException extends HttpException {
     status: number,
     readonly code: string,
     title: string,
+    /** Extra public details, such as which fields are wrong. */
+    readonly extra: Pick<Problem, 'fields' | 'retryAfterSeconds'> = {},
   ) {
     super(title, status);
     this.statusCode = status;
@@ -18,7 +20,7 @@ export class ProblemException extends HttpException {
 
 export function toProblem(error: unknown, requestId: string): Problem {
   if (error instanceof ProblemException) {
-    return problem(error.getStatus(), error.code, error.message, requestId);
+    return { ...problem(error.getStatus(), error.code, error.message, requestId), ...error.extra };
   }
   const status =
     error instanceof HttpException
@@ -52,6 +54,7 @@ export class ProblemFilter implements ExceptionFilter {
 export function sendProblem(error: unknown, request: FastifyRequest, reply: FastifyReply): void {
   const body = toProblem(error, request.id);
   if (body.status >= 500) request.log.error({ err: error }, 'Request failed');
+  if (body.retryAfterSeconds) reply.header('retry-after', body.retryAfterSeconds);
   void reply
     .status(body.status)
     .header('content-type', 'application/problem+json; charset=utf-8')

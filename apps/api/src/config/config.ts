@@ -5,14 +5,7 @@ const booleanFlag = z
   .default('false')
   .transform((value) => value === 'true');
 
-const configSchema = z.object({
-  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
-  HOST: z.string().default('0.0.0.0'),
-  LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
-  /** Connects as coderog_app, directly or through PgBouncer. */
-  DATABASE_URL: z.url(),
-  DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(10),
+const addressSchema = z.object({
   /** `single` serves one organization on every address; `multi` serves many. */
   TENANCY_MODE: z.enum(['single', 'multi']).default('single'),
   /** multi: tenants live at <slug>.BASE_DOMAIN. single: the site's own address. */
@@ -21,15 +14,37 @@ const configSchema = z.object({
     .toLowerCase()
     .regex(/^[a-z0-9.-]+$/, 'Use a host name without a port or https://')
     .default('localhost'),
-  /** single mode only: which organization to serve. */
-  SINGLE_TENANT_SLUG: z.string().default('main'),
-  /** This installation's cell. Requests for tenants placed elsewhere are refused. */
-  CELL_ID: z.string().default('main'),
-  /** Set to true only behind a proxy that overwrites X-Forwarded-* headers. */
-  TRUST_PROXY: booleanFlag,
-  /** Folder with the built web interface. Empty means API only. */
-  WEB_ROOT: z.string().default(''),
+  /** The address people open, used in emails. multi: the tenant's own name replaces the host. */
+  PUBLIC_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
 });
+
+const configSchema = addressSchema
+  .extend({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+    HOST: z.string().default('0.0.0.0'),
+    LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'debug']).default('info'),
+    /** Connects as coderog_app, directly or through PgBouncer. */
+    DATABASE_URL: z.url(),
+    DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(10),
+    /** single mode only: which organization to serve. */
+    SINGLE_TENANT_SLUG: z.string().default('main'),
+    /** This installation's cell. Requests for tenants placed elsewhere are refused. */
+    CELL_ID: z.string().default('main'),
+    /** Set to true only behind a proxy that overwrites X-Forwarded-* headers. */
+    TRUST_PROXY: booleanFlag,
+    /** 32 random bytes in hex. Encrypts two-factor secrets, so keep it with your backups. */
+    APP_KEY: z.string().regex(/^[0-9a-f]{64}$/i, 'Use 64 hexadecimal characters'),
+    /** Such as smtps://user:password@mail.example.com. Empty turns email off. */
+    SMTP_URL: z.union([z.literal(''), z.url({ protocol: /^smtps?$/ })]).default(''),
+    MAIL_FROM: z.union([z.literal(''), z.email()]).default(''),
+    /** Folder with the built web interface. Empty means API only. */
+    WEB_ROOT: z.string().default(''),
+  })
+  .refine((config) => !config.SMTP_URL || config.MAIL_FROM, {
+    path: ['MAIL_FROM'],
+    message: 'Set the sender address when SMTP_URL is set',
+  });
 
 export type AppConfig = z.infer<typeof configSchema>;
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -41,3 +56,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   return result.data;
 }
+
+/** Only what is needed to build links, for command-line tools. */
+export const loadAddress = (env: NodeJS.ProcessEnv = process.env) => addressSchema.parse(env);

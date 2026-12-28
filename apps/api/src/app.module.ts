@@ -2,7 +2,11 @@ import { type DynamicModule, Module } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import { APP_CONFIG, type AppConfig } from './config/config.js';
 import { DatabaseModule } from './database/database.module.js';
+import { AuditModule } from './modules/audit/index.js';
 import { HealthModule } from './modules/health/index.js';
+import { IdentityModule } from './modules/identity/index.js';
+import { JobsModule } from './modules/jobs/index.js';
+import { MailModule } from './modules/mail/index.js';
 import { OrganizationModule } from './modules/organization/index.js';
 import { TenancyModule } from './modules/tenancy/index.js';
 
@@ -21,7 +25,11 @@ export class AppModule {
         LoggerModule.forRoot({ pinoHttp: { level: config.LOG_LEVEL, autoLogging: false } }),
         DatabaseModule,
         TenancyModule,
+        JobsModule,
+        MailModule,
         OrganizationModule,
+        AuditModule,
+        IdentityModule,
         HealthModule,
       ],
     };

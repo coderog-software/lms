@@ -1,0 +1,47 @@
+import { Injectable } from '@nestjs/common';
+import { asc } from 'drizzle-orm';
+import { orgUnits, tenantSettings } from '../../database/schema.js';
+import type { TenantTransaction } from '../tenancy/index.js';
+
+export interface OrgUnitSummary {
+  id: string;
+  parentId: string | null;
+  name: string;
+  kind: string;
+}
+
+/** What other modules may know about the organization. */
+@Injectable()
+export class OrganizationReader {
+  units(tx: TenantTransaction): Promise<OrgUnitSummary[]> {
+    return tx
+      .select({
+        id: orgUnits.id,
+        parentId: orgUnits.parentId,
+        name: orgUnits.name,
+        kind: orgUnits.kind,
+      })
+      .from(orgUnits)
+      .orderBy(asc(orgUnits.name), asc(orgUnits.id));
+  }
+
+  async security(tx: TenantTransaction): Promise<{ staffTwoFactorRequired: boolean }> {
+    const [row] = await tx
+      .select({ staffTwoFactorRequired: tenantSettings.staffTwoFactorRequired })
+      .from(tenantSettings);
+    if (!row) throw new Error('This tenant has no settings row');
+    return row;
+  }
+
+  async defaultLocale(tx: TenantTransaction): Promise<string> {
+    const [row] = await tx.select({ locale: tenantSettings.defaultLocale }).from(tenantSettings);
+    return row?.locale ?? 'en';
+  }
+
+  async updateSecurity(
+    tx: TenantTransaction,
+    value: { staffTwoFactorRequired: boolean },
+  ): Promise<void> {
+    await tx.update(tenantSettings).set({ ...value, updatedAt: new Date() });
+  }
+}
