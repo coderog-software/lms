@@ -1,0 +1,60 @@
+# Stage 1: one small server. See docs/hosting.md for HTTPS and larger setups.
+name: coderog-lms
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./setup.sh first}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:?Run ./setup.sh first}
+      APP_PASSWORD: ${APP_PASSWORD:?Run ./setup.sh first}
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h: the first-start setup server listens on a socket only, so this waits for the real one.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -d, coderog]
+      interval: 2s
+      retries: 30
+
+  # Runs before every start: updates the database, then creates the organization in single mode.
+  migrate:
+    image: coderog-lms
+    build: .
+    environment:
+      DATABASE_OWNER_URL: postgres://coderog_owner:${OWNER_PASSWORD}@db:5432/coderog
+      TENANCY_MODE: ${TENANCY_MODE:-single}
+      TENANT_NAME: ${TENANT_NAME:-My Classes}
+      TENANT_LANGUAGE: ${TENANT_LANGUAGE:-en}
+      TENANT_LANGUAGES: ${TENANT_LANGUAGES:-en}
+      TENANT_TIME_ZONE: ${TENANT_TIME_ZONE:-UTC}
+      TENANT_CURRENCY: ${TENANT_CURRENCY:-USD}
+      TENANT_COLOR: ${TENANT_COLOR:-#1d4ed8}
+    command:
+      - sh
+      - -euc
+      - |
+        node dist/cli/main.js migrate
+        if [ "$$TENANCY_MODE" = single ]; then
+          node dist/cli/main.js tenant:create --if-missing --slug main --name "$$TENANT_NAME" \
+            --locale "$$TENANT_LANGUAGE" --locales "$$TENANT_LANGUAGES" \
+            --time-zone "$$TENANT_TIME_ZONE" --currency "$$TENANT_CURRENCY" --color "$$TENANT_COLOR"
+        fi
+    healthcheck: { disable: true }
+    depends_on:
+      db: { condition: service_healthy }
+
+  app:
+    image: coderog-lms
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@db:5432/coderog
+      TENANCY_MODE: ${TENANCY_MODE:-single}
+      BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
+    ports: ['${HTTP_PORT:-3000}:3000']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  db-data:

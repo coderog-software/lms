@@ -1,0 +1,76 @@
+# Hosting
+
+## One server
+
+Follow the steps in the [README](../README.md#try-it). A server with 2 GB of memory is the target
+for one tutor.
+
+## HTTPS and your own address
+
+1. Point your domain's DNS at the server, and open ports 80 and 443.
+2. Set `BASE_DOMAIN` in `.env`, such as `classes.example.com`.
+3. Start with the web server included:
+
+```sh
+docker compose -f compose.yaml -f compose.https.yaml up -d --build
+```
+
+Certificates are requested on the first visit. With many organizations, also point
+`*.BASE_DOMAIN` at the server.
+
+## Organizations
+
+In `multi` mode, add organizations from the command line until the admin screens arrive in phase 3:
+
+```sh
+docker compose run --rm migrate node dist/cli/main.js tenant:create \
+  --slug sunrise --name "Sunrise Institute" --type tuition_center \
+  --locale si --locales si,en,ta --time-zone Asia/Colombo --currency LKR \
+  --domain learn.sunrise.example
+```
+
+`--domain` is optional. It marks the domain as verified, so check who owns it first.
+
+## More than one application server
+
+```sh
+docker compose -f compose.yaml -f compose.https.yaml -f compose.scale.yaml up -d --build
+```
+
+This adds PgBouncer and runs two application servers. Set `APP_SERVERS` in `.env` for more. They all
+run on one machine; for several machines, run the same image and point `DATABASE_URL` at PgBouncer.
+
+## Backups
+
+Dump as the `postgres` user, because row-level security also applies to the table owner:
+
+```sh
+docker compose exec -T db pg_dump -U postgres -Fc coderog > coderog.dump
+```
+
+Restore into an empty database:
+
+```sh
+docker compose stop app
+docker compose exec -T db pg_restore -U postgres -d coderog --clean --if-exists < coderog.dump
+docker compose start app
+```
+
+Keep copies on another machine, along with `.env`.
+
+## Upgrades
+
+Take a backup, then:
+
+```sh
+git pull
+docker compose up -d --build
+```
+
+Database updates run before the new version starts. Use the same `-f` files that you started with.
+
+## Behind another web server
+
+If something else handles HTTPS, forward requests to port 3000 and keep the original `Host` header.
+Set `TRUST_PROXY=true` for the app only if that server overwrites `X-Forwarded-*` headers. Don't
+forward `/internal/`.

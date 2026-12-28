@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test:db
+      - run: pnpm test
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TENANCY_MODE: multi
+      CADDYFILE: http.Caddyfile
+      COMPOSE_FILE: compose.yaml:compose.https.yaml:compose.scale.yaml
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @coderog/contracts build
+      - run: pnpm --filter @coderog/web exec playwright install --with-deps chromium
+      - name: Start two servers behind the pooler
+        run: |
+          ./setup.sh
+          docker compose up -d --build --wait
+          docker compose run --rm migrate node dist/cli/main.js demo:seed
+      - run: pnpm e2e
+        env: { E2E_PORT: '80' }
+      - if: failure()
+        run: docker compose logs --tail 100

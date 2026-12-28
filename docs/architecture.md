@@ -1,0 +1,56 @@
+# Architecture
+
+CodeROG is a modular monolith: one application, split into modules with enforced boundaries.
+
+| Part                 | Technology                                                        |
+| -------------------- | ----------------------------------------------------------------- |
+| `apps/api`           | NestJS on Fastify, Drizzle for queries                            |
+| `apps/web`           | React, Tailwind CSS, i18next; built by Vite and served by the API |
+| `packages/contracts` | Zod schemas and types that both sides share                       |
+| Database             | PostgreSQL 18, with plain SQL migrations                          |
+
+## Tenant isolation
+
+All tenants share one database. Several independent layers keep them apart.
+
+1. **The address decides the tenant.** `TenantResolver` looks up the `Host` header. Unknown and
+   suspended tenants stop there. A client can't choose a tenant any other way.
+2. **Each transaction names its tenant.** Modules reach data only through `TenantDb.run()`, which
+   sets `app.tenant_id` for that transaction. It ends with the transaction, so it is safe behind
+   PgBouncer.
+3. **PostgreSQL checks again.** Row-level security limits every query to that tenant. With no tenant
+   set, a query returns nothing.
+4. **The application's database user is weak.** `coderog_app` owns no tables and can't bypass
+   row-level security. It can't read the list of tenants; it can only ask about one address at a time.
+5. **Foreign keys include `tenant_id`**, because PostgreSQL doesn't apply row-level security to them.
+
+`apps/api/test/schema.test.ts` checks every table for these rules, and `isolation.test.ts` tries to
+break them.
+
+Each server remembers an address for 30 seconds, so a suspended tenant can keep working for up to 30
+seconds.
+
+## Modules
+
+```text
+apps/api/src/modules/
+├── tenancy/        Finds the tenant and guards the database
+├── organization/   Settings, branding and branches
+└── health/         Checks for load balancers
+```
+
+A module exposes what others may use in `index.ts`. `pnpm boundaries` fails when code reaches past
+it, uses the raw database pool, or creates an import cycle.
+
+## Adding a tenant table
+
+1. Add a migration in `apps/api/migrations`. Never edit one that has been released.
+2. Copy the policy, `FORCE ROW LEVEL SECURITY` and `GRANT` lines from `0002_organization.sql`.
+3. Use `(tenant_id, other_id)` for foreign keys to other tenant tables.
+4. Add the table to `apps/api/src/database/schema.ts`.
+
+## Cells
+
+Each tenant records a `cell_id`. A very large installation can run several independent copies, called
+cells. A server answers `421` for a tenant that lives in another cell. Routing between cells is not
+built yet.

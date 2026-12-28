@@ -1,0 +1,52 @@
+import { z } from 'zod';
+import { LOCALES, type Locale } from './locales.js';
+
+export const localeSchema = z.enum(Object.keys(LOCALES) as [Locale, ...Locale[]]);
+
+export const tenantTypeSchema = z.enum([
+  'individual_tutor',
+  'tuition_center',
+  'institute',
+  'enterprise',
+  'international_network',
+]);
+export type TenantType = z.infer<typeof tenantTypeSchema>;
+
+export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a colour such as #1d4ed8');
+
+/** Public details of a tenant's site: safe to show to visitors who are not signed in. */
+export const siteSchema = z.object({
+  name: z.string(),
+  type: tenantTypeSchema,
+  branding: z.object({
+    primaryColor: hexColorSchema,
+    logoUrl: z.string().nullable(),
+  }),
+  defaultLocale: localeSchema,
+  enabledLocales: z.array(localeSchema).min(1),
+  timeZone: z.string(),
+  currency: z.string().length(3),
+});
+export type Site = z.infer<typeof siteSchema>;
+
+export const branchSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  countryCode: z.string().length(2).nullable(),
+  timeZone: z.string(),
+  currency: z.string().length(3),
+});
+export type Branch = z.infer<typeof branchSchema>;
+
+export const branchListSchema = z.object({ items: z.array(branchSchema) });
+export type BranchList = z.infer<typeof branchListSchema>;
+
+/** Error body used by every endpoint (RFC 9457). */
+export const problemSchema = z.object({
+  type: z.string(),
+  title: z.string(),
+  status: z.number().int(),
+  code: z.string(),
+  requestId: z.string(),
+});
+export type Problem = z.infer<typeof problemSchema>;

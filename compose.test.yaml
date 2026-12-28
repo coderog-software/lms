@@ -1,0 +1,31 @@
+# Throwaway database and connection pooler for the automated tests.
+name: coderog-test
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: test
+      OWNER_PASSWORD: owner
+      APP_PASSWORD: app
+    volumes: [./docker/postgres:/docker-entrypoint-initdb.d:ro]
+    tmpfs: [/var/lib/postgresql]
+    ports: ['127.0.0.1:55432:5432']
+    healthcheck:
+      # -h: the first-start setup server listens on a socket only, so this waits for the real one.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -d, coderog]
+      interval: 1s
+      retries: 30
+  pooler:
+    image: edoburu/pgbouncer:v1.26.2-p0
+    environment:
+      DB_HOST: db
+      DB_NAME: coderog
+      DB_USER: coderog_app
+      DB_PASSWORD: app
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      # Fewer connections than requests, so different tenants share each one.
+      DEFAULT_POOL_SIZE: '3'
+      MAX_CLIENT_CONN: '200'
+    ports: ['127.0.0.1:56432:5432']
+    depends_on: { db: { condition: service_healthy } }

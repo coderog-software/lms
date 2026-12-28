@@ -1,0 +1,14 @@
+@import 'tailwindcss';
+
+:root {
+  --brand: #1d4ed8;
+  font-family:
+    system-ui, 'Segoe UI', 'Noto Sans', 'Noto Sans Sinhala', 'Noto Sans Tamil', 'Noto Sans Arabic',
+    sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

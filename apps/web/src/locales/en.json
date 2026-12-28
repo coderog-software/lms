@@ -1,0 +1,13 @@
+{
+  "skipToContent": "Skip to content",
+  "language": "Language",
+  "welcome": "Welcome to {{name}}",
+  "comingSoon": "Courses and sign-in will appear here soon.",
+  "branches": "Our branches",
+  "loading": "Loading…",
+  "loadFailed": "This list could not be loaded.",
+  "tryAgain": "Try again",
+  "localTime": "Local time: {{time}}",
+  "poweredBy": "Powered by CodeROG LMS.",
+  "sourceCode": "Source code"
+}

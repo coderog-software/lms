@@ -1,0 +1,13 @@
+{
+  "skipToContent": "انتقل إلى المحتوى",
+  "language": "اللغة",
+  "welcome": "مرحبًا بكم في {{name}}",
+  "comingSoon": "ستظهر الدورات وتسجيل الدخول هنا قريبًا.",
+  "branches": "فروعنا",
+  "loading": "جارٍ التحميل…",
+  "loadFailed": "تعذّر تحميل هذه القائمة.",
+  "tryAgain": "حاول مرة أخرى",
+  "localTime": "التوقيت المحلي: {{time}}",
+  "poweredBy": "مدعوم من CodeROG LMS.",
+  "sourceCode": "الشيفرة المصدرية"
+}

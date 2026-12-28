@@ -1,0 +1,28 @@
+# Adds a connection pooler and a second application server. Needs compose.https.yaml.
+#   docker compose -f compose.yaml -f compose.https.yaml -f compose.scale.yaml up -d --build
+services:
+  pooler:
+    image: edoburu/pgbouncer:v1.26.2-p0
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: coderog
+      DB_USER: coderog_app
+      DB_PASSWORD: ${APP_PASSWORD}
+      AUTH_TYPE: scram-sha-256
+      POOL_MODE: transaction
+      DEFAULT_POOL_SIZE: ${DB_POOL_SIZE:-20}
+      MAX_CLIENT_CONN: '1000'
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1]
+      interval: 2s
+      retries: 30
+    depends_on:
+      db: { condition: service_healthy }
+  app:
+    environment:
+      DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@pooler:5432/coderog
+    deploy:
+      replicas: ${APP_SERVERS:-2}
+    depends_on:
+      pooler: { condition: service_healthy }

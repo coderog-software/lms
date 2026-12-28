@@ -1,0 +1,13 @@
+{
+  "skipToContent": "අන්තර්ගතයට යන්න",
+  "language": "භාෂාව",
+  "welcome": "{{name}} වෙත සාදරයෙන් පිළිගනිමු",
+  "comingSoon": "පාඨමාලා සහ පිවිසීම ළඟදීම මෙහි දිස්වනු ඇත.",
+  "branches": "අපගේ ශාඛා",
+  "loading": "පූරණය වෙමින්…",
+  "loadFailed": "මෙම ලැයිස්තුව පූරණය කළ නොහැකි විය.",
+  "tryAgain": "නැවත උත්සාහ කරන්න",
+  "localTime": "දේශීය වේලාව: {{time}}",
+  "poweredBy": "CodeROG LMS මගින් බලගැන්වේ.",
+  "sourceCode": "මූල කේතය"
+}

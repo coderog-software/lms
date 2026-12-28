@@ -1,0 +1,95 @@
+import { randomUUID } from 'node:crypto';
+import helmet from '@fastify/helmet';
+import { NestFactory } from '@nestjs/core';
+import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Logger } from 'nestjs-pino';
+import { type FastifyInstance, LogController } from 'fastify';
+import { AppModule } from './app.module.js';
+import type { AppConfig } from './config/config.js';
+import { ProblemFilter } from './http/problem.js';
+import { registerWeb } from './http/web.js';
+import { SiteService } from './modules/organization/index.js';
+import { registerTenantHooks, TenantResolver } from './modules/tenancy/index.js';
+
+/** Builds the application without opening a port. Tests and the server share this. */
+export async function createApp(config: AppConfig): Promise<NestFastifyApplication> {
+  const adapter = new FastifyAdapter({
+    trustProxy: config.TRUST_PROXY,
+    bodyLimit: 1024 * 1024,
+    // Finish requests that arrive while this server is stopping.
+    return503OnClosing: false,
+    genReqId: () => randomUUID(),
+    logger: { level: config.LOG_LEVEL },
+    // One line per request is written in the onResponse hook below.
+    logController: new LogController({ disableRequestLogging: true }),
+  });
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule.register(config),
+    adapter,
+    {
+      bufferLogs: true,
+    },
+  );
+  app.useLogger(app.get(Logger));
+  app.useGlobalFilters(new ProblemFilter());
+  app.enableShutdownHooks();
+
+  const fastify = adapter.getInstance<FastifyInstance>();
+
+  await fastify.register(helmet, {
+    // A tenant's custom domain may have other subdomains that do not use HTTPS.
+    strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: false },
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'https:'],
+        // React sets the tenant's brand colour through a style attribute.
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        frameAncestors: ["'self'"],
+        // Plain http is normal on a local network or while developing.
+        upgradeInsecureRequests: null,
+      },
+    },
+  });
+  fastify.addHook('onRequest', async (request, reply) => {
+    reply.header('x-request-id', request.id);
+  });
+  registerTenantHooks(fastify, app.get(TenantResolver), config.CELL_ID);
+  fastify.addHook('onResponse', async (request, reply) => {
+    if (request.url.startsWith('/health/')) return;
+    request.log.info(
+      {
+        method: request.method,
+        path: request.url.split('?')[0],
+        status: reply.statusCode,
+        durationMs: Math.round(reply.elapsedTime),
+        tenant: request.tenant?.slug,
+        queries: request.queryStats?.queries,
+      },
+      'request',
+    );
+  });
+
+  SwaggerModule.setup('api/docs', app, () => createOpenApiDocument(app), {
+    jsonDocumentUrl: 'api/openapi.json',
+  });
+
+  if (config.WEB_ROOT) {
+    const sites = app.get(SiteService);
+    await registerWeb(fastify, config.WEB_ROOT, () => sites.getSite());
+  }
+  return app;
+}
+
+export function createOpenApiDocument(app: NestFastifyApplication) {
+  return SwaggerModule.createDocument(
+    app,
+    new DocumentBuilder()
+      .setTitle('CodeROG LMS API')
+      .setDescription("Every request acts on the tenant that owns the request's web address.")
+      .setVersion('1')
+      .setLicense('AGPL-3.0-or-later', 'https://www.gnu.org/licenses/agpl-3.0.html')
+      .build(),
+  );
+}

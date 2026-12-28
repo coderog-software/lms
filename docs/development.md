@@ -1,0 +1,34 @@
+# Development
+
+You need Node.js 24, pnpm 10 and Docker.
+
+```sh
+pnpm install
+pnpm build
+pnpm test:db          # starts a throwaway PostgreSQL and PgBouncer
+pnpm test
+```
+
+## Run it
+
+`pnpm test` also creates the demo organizations in the throwaway database. Then:
+
+```sh
+pnpm --filter @coderog/web dev      # rebuilds the web interface when files change
+pnpm --filter @coderog/api dev      # restarts the server when files change
+```
+
+Open <http://brightpath.localhost:3000>. Settings are in `.env.development`.
+
+## Checks
+
+| Command          | What it checks                                                                 |
+| ---------------- | ------------------------------------------------------------------------------ |
+| `pnpm lint`      | Code rules, formatting and module boundaries                                   |
+| `pnpm typecheck` | Types                                                                          |
+| `pnpm build`     | Builds everything; fails when the first page exceeds 200 KB                    |
+| `pnpm test`      | Rules, API and tenant isolation, through PgBouncer                             |
+| `pnpm e2e`       | Browser, accessibility, phone and right-to-left tests against a running server |
+
+`pnpm e2e` uses port 3000, or `E2E_PORT`. Run `pnpm --filter @coderog/web exec playwright install
+chromium` once first.

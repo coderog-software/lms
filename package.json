@@ -1,0 +1,40 @@
+{
+  "name": "coderog-lms",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.19.5",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  },
+  "scripts": {
+    "build": "pnpm --filter @coderog/contracts build && pnpm --filter \"./apps/*\" build",
+    "lint": "eslint . && prettier --check . && pnpm boundaries",
+    "boundaries": "depcruise apps/api/src",
+    "format": "prettier --write .",
+    "typecheck": "pnpm --filter \"./apps/*\" typecheck",
+    "test:db": "docker compose -f compose.test.yaml up -d --wait",
+    "test": "pnpm --filter \"./apps/*\" test",
+    "e2e": "pnpm --filter @coderog/web e2e"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ],
+    "ignoredBuiltDependencies": [
+      "@scarf/scarf"
+    ]
+  }
+}
