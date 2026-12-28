@@ -11,6 +11,7 @@ import { type PrivatePage, Shell } from './Shell';
 /** Visitors never download these. */
 const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' })[] = [
   { path: '/timetable', label: 'timetable', Screen: lazy(() => import('./pages/Timetable')) },
+  { path: '/tasks', label: 'tasks', Screen: lazy(() => import('./pages/Tasks')) },
   {
     path: '/announcements',
     label: 'announcements',
@@ -41,6 +42,21 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' })[]
     needs: 'staff',
     Screen: lazy(() => import('./pages/NewClass')),
   },
+  {
+    path: '/courses/:id/questions',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/QuestionBank')),
+  },
+  { path: '/courses/:id/grades', needs: 'staff', Screen: lazy(() => import('./pages/Grades')) },
+  { path: '/assessments/:id', needs: 'staff', Screen: lazy(() => import('./pages/Assessment')) },
+  {
+    path: '/assessments/:id/results',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/Results')),
+  },
+  { path: '/submissions/:id', needs: 'staff', Screen: lazy(() => import('./pages/Marking')) },
+  { path: '/tasks/:id', Screen: lazy(() => import('./pages/Task')) },
+  { path: '/work/:id', Screen: lazy(() => import('./pages/Work')) },
   { path: '/lessons/:id', needs: 'staff', Screen: lazy(() => import('./pages/LessonEditor')) },
   { path: '/learn/:id', Screen: lazy(() => import('./pages/LearnCourse')) },
   { path: '/learn/lessons/:id', Screen: lazy(() => import('./pages/LearnLesson')) },

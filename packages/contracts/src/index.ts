@@ -7,4 +7,5 @@ export * from './organization.js';
 export * from './platform.js';
 export * from './classes.js';
 export * from './courses.js';
+export * from './assessments.js';
 export * from './files.js';

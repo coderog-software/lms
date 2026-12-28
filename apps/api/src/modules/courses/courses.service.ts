@@ -14,6 +14,7 @@ import type {
 } from '@coderog/contracts';
 import { and, asc, desc, eq, ilike, inArray, lt, or, sql } from 'drizzle-orm';
 import {
+  assessments,
   courseModules,
   courses,
   courseTeachers,
@@ -27,6 +28,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { OrganizationReader } from '../organization/index.js';
+import { FileService } from '../files/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import {
   CourseAccess,
@@ -36,7 +38,6 @@ import {
   forbidden,
   reaches,
 } from './course-access.js';
-import { LessonFiles } from './lesson-files.js';
 
 const studentCount = sql<number>`(SELECT count(*)::int FROM ${enrollments}
   WHERE ${enrollments.courseId} = ${courses}.id AND ${enrollments.status} = 'active')`;
@@ -48,7 +49,7 @@ export class CoursesService {
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(CourseAccess) private readonly access: CourseAccess,
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
-    @Inject(LessonFiles) private readonly files: LessonFiles,
+    @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -190,7 +191,17 @@ export class CoursesService {
         .where(eq(lessons.courseId, id));
       await this.files.deleteOf(
         tx,
+        'lesson',
         inside.map((lesson) => lesson.id),
+      );
+      const tasks = await tx
+        .select({ id: assessments.id })
+        .from(assessments)
+        .where(eq(assessments.courseId, id));
+      await this.files.deleteOf(
+        tx,
+        'assessment',
+        tasks.map((task) => task.id),
       );
       await tx.delete(courses).where(eq(courses.id, id));
       await this.record(tx, auth, client, 'course.deleted', course);

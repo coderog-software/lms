@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { type Assignment, type Permission, type PresetRoleKey } from '@coderog/contracts';
-import { asc, eq, inArray } from 'drizzle-orm';
-import { roleAssignments, roles, type users } from '../../database/schema.js';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { orgUnits, roleAssignments, roles, type users } from '../../database/schema.js';
 import { Access, presetPermissions } from '../access/index.js';
 import { OrganizationReader, type OrgUnitSummary } from '../organization/index.js';
 import type { TenantTransaction } from '../tenancy/index.js';
@@ -29,17 +29,29 @@ export class People {
 
   async accessOf(tx: TenantTransaction, userIds: string[]): Promise<Map<string, PersonAccess>> {
     if (userIds.length === 0) return new Map();
-    const units = await this.organization.units(tx);
-    const names = new Map(units.map((unit) => [unit.id, unit.name]));
     const rows = await tx
-      .select({ assignment: roleAssignments, roleName: roles.name, permissions: roles.permissions })
+      .select({
+        assignment: roleAssignments,
+        roleName: roles.name,
+        permissions: roles.permissions,
+        unit: { id: orgUnits.id, parentId: orgUnits.parentId, name: orgUnits.name },
+        hasUnitsBelow: sql<boolean>`EXISTS (SELECT 1 FROM ${orgUnits} below
+          WHERE below.parent_id = ${roleAssignments.orgUnitId})`,
+      })
       .from(roleAssignments)
       .leftJoin(roles, eq(roles.id, roleAssignments.roleId))
+      .leftJoin(orgUnits, eq(orgUnits.id, roleAssignments.orgUnitId))
       .where(inArray(roleAssignments.userId, userIds))
       .orderBy(asc(roleAssignments.id));
 
+    // This runs for every request. Most people belong to a branch with nothing below it, and then
+    // the tree is not needed.
+    const units = rows.some(({ hasUnitsBelow }) => hasUnitsBelow)
+      ? await this.organization.units(tx)
+      : rows.flatMap(({ unit }) => (unit ? [unit] : []));
+
     const grouped = new Map<string, AssignedRole[]>(userIds.map((id) => [id, []]));
-    for (const { assignment, roleName, permissions } of rows) {
+    for (const { assignment, roleName, permissions, unit } of rows) {
       const { id, preset, roleId, orgUnitId } = assignment;
       grouped.get(assignment.userId)?.push({
         id,
@@ -47,7 +59,7 @@ export class People {
         roleId,
         roleName,
         orgUnitId,
-        orgUnitName: orgUnitId ? (names.get(orgUnitId) ?? null) : null,
+        orgUnitName: unit?.name ?? null,
         permissions: preset ? presetPermissions(preset) : ((permissions ?? []) as Permission[]),
       });
     }

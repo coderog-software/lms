@@ -57,7 +57,11 @@ export function useMore<Item>(path: string) {
   const more = useAction(async () => {
     if (!list.data?.nextCursor) return;
     const next = await api<List>('GET', `${path}&cursor=${list.data.nextCursor}`);
-    list.setData({ items: [...list.data.items, ...next.items], nextCursor: next.nextCursor });
+    list.setData({
+      ...list.data,
+      items: [...list.data.items, ...next.items],
+      nextCursor: next.nextCursor,
+    });
   });
   return { ...list, more };
 }
@@ -79,4 +83,14 @@ export function useDateTime(): (iso: string) => string {
     timeStyle: 'short',
   });
   return (iso) => format.format(new Date(iso));
+}
+
+/** Points alone, or as a part of the most that is possible. */
+export function usePoints(): (points: number, max?: number) => string {
+  const { t, i18n } = useTranslation();
+  const format = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
+  return (points, max) =>
+    max === undefined
+      ? t('pointsCount', { points: format.format(points) })
+      : t('pointsOf', { points: format.format(points), max: format.format(max) });
 }

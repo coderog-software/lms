@@ -52,7 +52,7 @@ test('a weekly class shows each person the right local time', async ({ page, bro
   await expect(add).toBeVisible();
   await page.getByLabel('Name, email or username').fill('student');
   await page.getByRole('button', { name: 'Search' }).click();
-  await page.getByRole('button', { name: /^Add (?!students|teachers|a )/ }).click();
+  await page.getByRole('button', { name: /^Add (?!students|teachers|an? )/ }).click();
   await expect(page.getByText('Present 0, late 0, absent 0, excused 0')).toBeVisible();
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);

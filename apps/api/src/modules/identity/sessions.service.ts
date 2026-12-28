@@ -51,7 +51,11 @@ export class SessionsService {
     return this.db.run(async (tx) => {
       const now = new Date();
       const [row] = await tx
-        .select({ session: sessions, user: users })
+        .select({
+          session: sessions,
+          user: users,
+          staffTwoFactorRequired: this.organization.staffTwoFactorRequired,
+        })
         .from(sessions)
         .innerJoin(users, eq(users.id, sessions.userId))
         .where(
@@ -63,13 +67,12 @@ export class SessionsService {
           ),
         );
       if (!row) return null;
-      const { session, user } = row;
+      const { session, user, staffTwoFactorRequired } = row;
 
       if (now.getTime() - session.lastSeenAt.getTime() > TOUCH_INTERVAL_MS) {
         await tx.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, session.id));
       }
       const { access, assignments } = await this.people.access(tx, user.id);
-      const { staffTwoFactorRequired } = await this.organization.security(tx);
       const twoFactorEnabled = user.totpEnabledAt !== null;
       return {
         userId: user.id,

@@ -1,4 +1,4 @@
-import type { LessonFile } from '@coderog/contracts';
+import type { FileInfo } from '@coderog/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -21,8 +21,8 @@ export function FileList({
   files,
   action,
 }: {
-  files: LessonFile[];
-  action?: (file: LessonFile) => ReactNode;
+  files: FileInfo[];
+  action?: (file: FileInfo) => ReactNode;
 }) {
   const size = useFileSize();
   return (

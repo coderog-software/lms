@@ -1,0 +1,96 @@
+import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  attemptSchema,
+  courseListQuerySchema,
+  extensionSchema,
+  gradebookSchema,
+  gradesQuerySchema,
+  marksSchema,
+  resultListSchema,
+  reviewSchema,
+  type Attempt,
+  type CourseListQuery,
+  type Extension,
+  type Gradebook,
+  type GradesQuery,
+  type Marks,
+  type ResultList,
+  type Review,
+} from '@coderog/contracts';
+import { Client, type ClientInfo } from '../../http/client-info.js';
+import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
+import { ValidBody, ValidQuery } from '../../http/validation.js';
+import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
+import { ResultsService } from './results.service.js';
+
+@ApiTags('Results')
+@SignedIn()
+@Controller('api/v1')
+export class ResultsController {
+  constructor(@Inject(ResultsService) private readonly results: ResultsService) {}
+
+  @Get('assessments/:id/results')
+  @ApiOperation({ summary: 'Every student with their attempts' })
+  @ApiInput(courseListQuerySchema, 'query')
+  @ApiResult(resultListSchema)
+  @ApiProblems(400, 401, 403, 404)
+  list(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidQuery(courseListQuerySchema) query: CourseListQuery,
+  ): Promise<ResultList> {
+    return this.results.results(auth, id, query);
+  }
+
+  @Get('submissions/:id')
+  @ApiOperation({ summary: 'Work that a student handed in, with the right answers' })
+  @ApiResult(reviewSchema)
+  @ApiProblems(401, 403, 404, 409)
+  review(@CurrentAuth() auth: Auth, @Param('id', ParseUUIDPipe) id: string): Promise<Review> {
+    return this.results.review(auth, id);
+  }
+
+  @Put('submissions/:id/marks')
+  @ApiOperation({ summary: 'Give points and feedback. Answers that are left out stay as they are' })
+  @ApiInput(marksSchema)
+  @ApiResult(reviewSchema)
+  @ApiProblems(400, 401, 403, 404, 409, 422)
+  mark(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(marksSchema) input: Marks,
+    @Client() client: ClientInfo,
+  ): Promise<Review> {
+    return this.results.mark(auth, id, input, client);
+  }
+
+  @Post('submissions/:id/extension')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Give a student more time. Work that was handed in goes back to the student',
+  })
+  @ApiInput(extensionSchema)
+  @ApiResult(attemptSchema)
+  @ApiProblems(400, 401, 403, 404, 409)
+  extend(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(extensionSchema) input: Extension,
+    @Client() client: ClientInfo,
+  ): Promise<Attempt> {
+    return this.results.extend(auth, id, input, client);
+  }
+
+  @Get('grades')
+  @ApiOperation({ summary: 'The students of a course or a class with their best results' })
+  @ApiInput(gradesQuerySchema, 'query')
+  @ApiResult(gradebookSchema)
+  @ApiProblems(400, 401, 403, 404, 422)
+  grades(
+    @CurrentAuth() auth: Auth,
+    @ValidQuery(gradesQuerySchema) query: GradesQuery,
+  ): Promise<Gradebook> {
+    return this.results.grades(auth, query);
+  }
+}

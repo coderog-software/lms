@@ -1,5 +1,4 @@
 import {
-  Body,
   Controller,
   Delete,
   Get,
@@ -9,33 +8,25 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
-  Put,
-  Req,
-  Res,
 } from '@nestjs/common';
-import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   fileUploadSchema,
-  lessonFileSchema,
   lessonSchema,
   lessonUpdateSchema,
   newFileSchema,
   newLessonSchema,
   type FileUpload,
   type Lesson,
-  type LessonFile,
   type LessonUpdate,
   type NewFile,
   type NewLesson,
 } from '@coderog/contracts';
-import type { FastifyReply, FastifyRequest } from 'fastify';
 import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
-import { contentDisposition, FILE_STORAGE, type FileStorage } from '../files/index.js';
-import { LessonFiles } from './lesson-files.js';
+import { FileService } from '../files/index.js';
 import { LessonsService } from './lessons.service.js';
-import { parseRange } from './range.js';
 
 @ApiTags('Lessons')
 @SignedIn()
@@ -43,8 +34,7 @@ import { parseRange } from './range.js';
 export class LessonsController {
   constructor(
     @Inject(LessonsService) private readonly lessons: LessonsService,
-    @Inject(LessonFiles) private readonly files: LessonFiles,
-    @Inject(FILE_STORAGE) private readonly storage: FileStorage,
+    @Inject(FileService) private readonly files: FileService,
   ) {}
 
   @Post('courses/:id/lessons')
@@ -99,82 +89,6 @@ export class LessonsController {
     @Param('id', ParseUUIDPipe) lessonId: string,
     @ValidBody(newFileSchema) input: NewFile,
   ): Promise<FileUpload> {
-    return this.files.start(auth, lessonId, input);
-  }
-
-  @Put('files/:id/content')
-  @HttpCode(204)
-  @ApiConsumes('application/octet-stream')
-  @ApiOperation({ summary: 'Send the content of a new file' })
-  @ApiProblems(401, 403, 404, 409, 422)
-  async receive(
-    @CurrentAuth() auth: Auth,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() content: unknown,
-  ): Promise<void> {
-    await this.files.receive(auth, id, content);
-  }
-
-  @Post('files/:id/complete')
-  @HttpCode(200)
-  @ApiOperation({ summary: 'Finish an upload: checks the content and shows the file' })
-  @ApiResult(lessonFileSchema)
-  @ApiProblems(401, 403, 404, 409, 422)
-  complete(@CurrentAuth() auth: Auth, @Param('id', ParseUUIDPipe) id: string): Promise<LessonFile> {
-    return this.files.complete(auth, id);
-  }
-
-  @Delete('files/:id')
-  @HttpCode(204)
-  @ApiOperation({ summary: 'Delete a file' })
-  @ApiProblems(401, 403, 404)
-  async deleteFile(
-    @CurrentAuth() auth: Auth,
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<void> {
-    await this.files.delete(auth, id);
-  }
-
-  @Get('files/:id/content')
-  @ApiOperation({ summary: 'Open or download a file of a lesson that I may see' })
-  @ApiProblems(401, 404)
-  async open(
-    @CurrentAuth() auth: Auth,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() request: FastifyRequest,
-    @Res() reply: FastifyReply,
-  ): Promise<void> {
-    const { file, key, url } = await this.files.open(auth, id);
-    if (url) {
-      void reply.redirect(url, 302);
-      return;
-    }
-    // The browser may keep a copy, but asks each time, so access can still be taken away.
-    const etag = `"${id}"`;
-    void reply.headers({ 'cache-control': 'private, no-cache', etag, 'accept-ranges': 'bytes' });
-    if (request.headers['if-none-match'] === etag) {
-      void reply.status(304).send();
-      return;
-    }
-    const range = parseRange(request.headers.range, file.size);
-    if (range === 'invalid') {
-      void reply.status(416).header('content-range', `bytes */${file.size}`).send();
-      return;
-    }
-    if (file.mimeType === 'application/pdf') {
-      // The browser's own PDF viewer does not work under the site's content rules.
-      void reply.removeHeader('content-security-policy');
-    }
-    if (range) {
-      const { start, end } = range;
-      void reply.status(206).header('content-range', `bytes ${start}-${end}/${file.size}`);
-    }
-    void reply
-      .headers({
-        'content-type': file.mimeType,
-        'content-length': range ? range.end - range.start + 1 : file.size,
-        'content-disposition': contentDisposition(file),
-      })
-      .send(this.storage.read(key, range ?? undefined));
+    return this.files.start(auth, 'lesson', lessonId, input);
   }
 }

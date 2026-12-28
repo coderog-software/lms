@@ -19,10 +19,10 @@ import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { FileService } from '../files/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { CourseAccess, courseNotFound, forbidden } from './course-access.js';
 import { readOutline } from './courses.service.js';
-import { LessonFiles } from './lesson-files.js';
 
 /** What students do: join, read lessons and mark them complete. */
 @Injectable()
@@ -30,7 +30,7 @@ export class LearningService {
   constructor(
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(CourseAccess) private readonly access: CourseAccess,
-    @Inject(LessonFiles) private readonly files: LessonFiles,
+    @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
@@ -84,7 +84,14 @@ export class LearningService {
     return this.db.run(async (tx) => {
       const { lesson } = await this.access.lessonForLearning(tx, auth, id);
       const { courseId, title, body, videoUrl } = lesson;
-      return { id, courseId, title, body, videoUrl, files: await this.files.list(tx, id) };
+      return {
+        id,
+        courseId,
+        title,
+        body,
+        videoUrl,
+        files: await this.files.list(tx, 'lesson', id),
+      };
     });
   }
 

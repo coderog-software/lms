@@ -41,3 +41,16 @@ read it at <http://localhost:8025>. Settings are in `.env.development`.
 
 `pnpm e2e` also needs the worker, for email. It uses port 3000, or `E2E_PORT`, and the demo password above, or `DEMO_PASSWORD`. Run `pnpm --filter @coderog/web exec playwright install
 chromium` once first.
+
+## Load test
+
+`apps/api/test/load/exam.ts` lets simulated students take one exam together. Some of their saves lose
+the connection on purpose. At the end it compares every answer in the database with what each student
+gave. Start a server with `TENANCY_MODE=multi`, then:
+
+```sh
+DATABASE_OWNER_URL=postgres://... node apps/api/test/load/exam.ts --students 10000 --url http://127.0.0.1:3000
+```
+
+The address is that of the database owner, because the test creates an organization and deletes it
+again. Never use it on a server that people use.

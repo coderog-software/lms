@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { asc } from 'drizzle-orm';
+import { asc, sql } from 'drizzle-orm';
 import { orgUnits, tenantSettings } from '../../database/schema.js';
 import type { TenantTransaction } from '../tenancy/index.js';
 
@@ -24,6 +24,10 @@ export class OrganizationReader {
       .from(orgUnits)
       .orderBy(asc(orgUnits.name), asc(orgUnits.id));
   }
+
+  /** The same setting, for use inside another query. */
+  readonly staffTwoFactorRequired = sql<boolean>`(SELECT ${tenantSettings.staffTwoFactorRequired}
+    FROM ${tenantSettings})`;
 
   async security(tx: TenantTransaction): Promise<{ staffTwoFactorRequired: boolean }> {
     const [row] = await tx

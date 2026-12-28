@@ -1,19 +1,20 @@
-import { fileExtension, type FileUpload, type LessonFile } from '@coderog/contracts';
+import { fileExtension, type FileUpload, type FileInfo } from '@coderog/contracts';
 import { api, ApiError } from './api';
 
 /** Sends a file to wherever the server says: to itself, or straight to its file storage. */
 export async function uploadFile(
-  lessonId: string,
+  /** What the file belongs to, such as `/lessons/…`. */
+  owner: string,
   file: File,
   onProgress: (percent: number) => void,
-): Promise<LessonFile> {
+): Promise<FileInfo> {
   if (!fileExtension(file.name)) throw new ApiError('file_kind');
-  const place = await api<FileUpload>('POST', `/lessons/${lessonId}/files`, {
+  const place = await api<FileUpload>('POST', `${owner}/files`, {
     name: file.name,
     size: file.size,
   });
   await send(place, file, onProgress);
-  return api<LessonFile>('POST', `/files/${place.id}/complete`);
+  return api<FileInfo>('POST', `/files/${place.id}/complete`);
 }
 
 /** With XMLHttpRequest, because fetch cannot say how much has been sent. */

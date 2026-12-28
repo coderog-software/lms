@@ -1,4 +1,5 @@
 import type { Readable } from 'node:stream';
+import { currentTenant } from '../tenancy/index.js';
 
 export interface StoredFile {
   size: number;
@@ -30,3 +31,6 @@ export interface FileStorage {
 export const FILE_STORAGE = Symbol('FILE_STORAGE');
 export const START_BYTES = 4096;
 export class WrongSizeError extends Error {}
+
+/** The tenant is part of every key, so one tenant's files are never found under another. */
+export const storageKey = (fileId: string) => `${currentTenant().id}/${fileId}`;

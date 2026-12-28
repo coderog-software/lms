@@ -4,11 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
 import { Announcements } from '../components/Announcements';
+import { AddAssessment, AssessmentList } from '../components/AssessmentList';
 import { ClassFields, type ClassInput, TimeFields } from '../components/ClassFields';
 import { PersonList } from '../components/PersonList';
 import { Sessions } from '../components/Sessions';
 import {
   Button,
+  buttonStyle,
   Card,
   ConfirmButton,
   Details,
@@ -59,6 +61,20 @@ export default function Class() {
           reload={reload}
         />
       </Card>
+      {group.can.run && (
+        <Card title={t('tasks')}>
+          <AssessmentList query={`classId=${id}`} empty={t('noTasks')} />
+          {group.status === 'active' && <AddAssessment courseId={group.courseId} classId={id} />}
+          <div className="mt-4">
+            <Link
+              to={`/courses/${group.courseId}/grades?class=${id}`}
+              className={buttonStyle('plain')}
+            >
+              {t('grades')}
+            </Link>
+          </div>
+        </Card>
+      )}
       {group.can.run && (
         <Card title={t('announcements')}>
           <Announcements classId={id} canWrite />

@@ -51,6 +51,7 @@ test('each person sees only the pages for their role', async ({ page }) => {
   await expect(title(page)).toHaveText('Hello, Amara Jayasinghe');
   await expect(menu).toHaveText([
     'Timetable',
+    'Tasks',
     'Announcements',
     'Classes',
     'Courses',
@@ -66,7 +67,7 @@ test('each person sees only the pages for their role', async ({ page }) => {
   await expect(menu).toHaveCount(0);
 
   await signIn(page, NETWORK, 'student');
-  await expect(menu).toHaveText(['Timetable', 'Announcements', 'My account']);
+  await expect(menu).toHaveText(['Timetable', 'Tasks', 'Announcements', 'My account']);
   await page.goto(`${NETWORK}/people`);
   await expect(title(page)).toHaveText('Page not found');
   await signOut(page);

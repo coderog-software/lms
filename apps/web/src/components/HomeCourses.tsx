@@ -11,6 +11,7 @@ import { api } from '../api';
 import { useAction, useLoad } from '../hooks';
 import { CourseProgress } from './CourseProgress';
 import { MyClasses, NextSessions } from './HomeClasses';
+import { NextTasks } from './Tasks';
 import { Button, ErrorMessage, LoadState } from './ui';
 
 const LIST = 'mt-3 grid gap-4 sm:grid-cols-2';
@@ -84,6 +85,7 @@ export function Children() {
             {child.courses.length === 0 && <p className="mt-2">{t('noCourses')}</p>}
             <CourseCards courses={child.courses} />
             <NextSessions child={child.id} />
+            <NextTasks child={child.id} />
             <MyClasses child={child.id} />
           </section>
         ))

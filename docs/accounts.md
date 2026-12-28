@@ -28,8 +28,9 @@ branch and everything below it. A person can have several roles.
 | Teacher, Assistant teacher    | No          | No         | No                               |
 | Student, Parent               | No          | No         | No                               |
 
-What these roles may do with courses is in [Courses](courses.md), and with classes in [Classes](classes.md). An owner or administrator can also create custom roles. Only owners
-and administrators can change the organization's settings, logo and branches.
+What these roles may do with courses is in [Courses](courses.md), with classes in
+[Classes](classes.md), and with exams in [Assignments, quizzes and exams](assessments.md). An owner or
+administrator can also create custom roles. Only owners and administrators can change the organization's settings, logo and branches.
 
 The people who run the whole platform have separate accounts. See
 [Platform administration](platform.md).

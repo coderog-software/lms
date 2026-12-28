@@ -106,18 +106,18 @@ export const lessonUpdateSchema = z.object({
 });
 export type LessonUpdate = z.infer<typeof lessonUpdateSchema>;
 
-export const lessonFileSchema = z.object({
+export const fileInfoSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   mimeType: z.string(),
   size: z.number().int(),
 });
-export type LessonFile = z.infer<typeof lessonFileSchema>;
+export type FileInfo = z.infer<typeof fileInfoSchema>;
 export const lessonSchema = lessonSummarySchema.extend({
   courseId: z.uuid(),
   body: z.string(),
   videoUrl: z.string().nullable(),
-  files: z.array(lessonFileSchema),
+  files: z.array(fileInfoSchema),
 });
 export type Lesson = z.infer<typeof lessonSchema>;
 

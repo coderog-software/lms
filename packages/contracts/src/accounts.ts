@@ -266,6 +266,11 @@ export const AUDIT_ACTIONS = [
   'session.deleted',
   'announcement.published',
   'announcement.deleted',
+  'assessment.created',
+  'assessment.updated',
+  'assessment.deleted',
+  'submission.marked',
+  'submission.extended',
 ] as const;
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof auditActionSchema>;

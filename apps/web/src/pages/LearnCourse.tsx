@@ -2,6 +2,7 @@ import type { LearnCourse as Course } from '@coderog/contracts';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 import { CourseProgress } from '../components/CourseProgress';
+import { CourseTasks } from '../components/Tasks';
 import { buttonStyle, Card, LoadState, Page } from '../components/ui';
 import { useLoad } from '../hooks';
 
@@ -39,6 +40,7 @@ export default function LearnCourse() {
       ) : (
         <Preview to={`/courses/${course.id}`} />
       )}
+      {course.enrolled && <CourseTasks courseId={course.id} />}
       {lessons.length === 0 && <p className="mt-6">{t('noLessons')}</p>}
       {course.modules.map((module) => (
         <Card key={module.id} title={module.title}>

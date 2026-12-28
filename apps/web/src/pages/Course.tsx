@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
+import { AddAssessment, AssessmentList } from '../components/AssessmentList';
 import { ClassList } from '../components/ClassList';
 import { CourseFields, CoursePlace } from '../components/CourseFields';
 import { CourseOutline } from '../components/CourseOutline';
@@ -50,6 +51,20 @@ export default function Course() {
     <Page key="ready" title={course.title}>
       <State course={course} onChange={setData} />
       {course.can.edit && <CourseOutline course={course} onChange={setData} />}
+      {course.can.edit && (
+        <Card title={t('tasks')}>
+          <AssessmentList query={`courseId=${id}`} empty={t('noTasks')} />
+          <AddAssessment courseId={id} />
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link to={`/courses/${id}/questions`} className={buttonStyle('plain')}>
+              {t('questionBank')}
+            </Link>
+            <Link to={`/courses/${id}/grades`} className={buttonStyle('plain')}>
+              {t('grades')}
+            </Link>
+          </div>
+        </Card>
+      )}
       <Classes course={course} />
       <Students course={course} />
       <Teachers course={course} reload={reload} />

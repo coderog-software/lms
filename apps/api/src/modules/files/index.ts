@@ -1,13 +1,11 @@
 import { Global, Inject, Injectable, Module, type OnModuleInit } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { Worker } from '../jobs/index.js';
-import { currentTenant } from '../tenancy/index.js';
+import { FileService } from './file.service.js';
+import { FilesController } from './files.controller.js';
 import { LocalStorage } from './local-storage.js';
 import { S3Storage } from './s3-storage.js';
-import { FILE_STORAGE, type FileStorage } from './storage.js';
-
-/** The tenant is part of every key, so one tenant's files are never found under another. */
-export const storageKey = (fileId: string) => `${currentTenant().id}/${fileId}`;
+import { FILE_STORAGE, type FileStorage, storageKey } from './storage.js';
 
 @Injectable()
 class FileCleaner implements OnModuleInit {
@@ -25,7 +23,9 @@ class FileCleaner implements OnModuleInit {
 
 @Global()
 @Module({
+  controllers: [FilesController],
   providers: [
+    FileService,
     {
       provide: FILE_STORAGE,
       inject: [APP_CONFIG],
@@ -34,10 +34,11 @@ class FileCleaner implements OnModuleInit {
     },
     FileCleaner,
   ],
-  exports: [FILE_STORAGE],
+  exports: [FILE_STORAGE, FileService],
 })
 export class FilesModule {}
 
-export { matchesType, opensInline } from './file-type.js';
-export { contentDisposition } from './s3-storage.js';
-export { FILE_STORAGE, type FileStorage, WrongSizeError } from './storage.js';
+export { type FileOwner, type FileRules, FileService } from './file.service.js';
+export { matchesType } from './file-type.js';
+export { parseRange } from './range.js';
+export { FILE_STORAGE, type FileStorage, storageKey } from './storage.js';

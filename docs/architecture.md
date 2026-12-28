@@ -50,6 +50,7 @@ apps/api/src/modules/
 ├── audit/          The activity log
 ├── courses/        Courses, lessons, enrollment and progress
 ├── classes/        Classes, weekly timetables, attendance and online meetings
+├── assessments/    Assignments, question banks, quizzes, marking and grades
 ├── announcements/  News for a class, a branch or everyone
 ├── files/          Where uploaded content is stored
 ├── jobs/           Background work
@@ -69,13 +70,25 @@ it. A permission can be limited to a branch, so the service must also check _whe
 
 Teachers may change their own courses without any permission, so those routes only need a signed-in
 person and `CourseAccess` decides for each course. `courses.test.ts` lists who may do what. Classes work
-the same way, with `ClassAccess` and `classes.test.ts`.
+the same way, with `ClassAccess` and `classes.test.ts`, and so do assignments and quizzes, with
+`AssessmentAccess` and `assessments.test.ts`.
 
 ## Uploaded files
 
 An upload has three steps, the same for a local folder and for S3: ask for a place, send the content,
 report that it is complete. The server then checks the size and the first bytes, and only then shows
-the file. Every download checks again whether the person may see the lesson.
+the file. Every download checks again whether the person may see it. The module that owns a file, such
+as a lesson or a student's work, registers that rule with the `files` module.
+
+## Exams
+
+- `clock.ts` holds every rule about time, and uses only the server's clock.
+- The browser's `AnswerSaver` keeps each answer until the server confirms it, and sends changes in
+  bundles every 15 to 45 seconds. Saving the same answer twice is harmless, and an older answer never
+  replaces a newer one.
+- No job ends an exam. An attempt whose time is over is handed in and marked when someone next looks
+  at it, so 10,000 attempts that end together cause no burst of work.
+- Each server keeps the questions of recent quizzes in memory.
 
 ## Background work
 

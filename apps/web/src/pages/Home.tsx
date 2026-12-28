@@ -5,6 +5,7 @@ import { AssignmentName } from '../components/AssignmentName';
 import { Branches } from '../components/Branches';
 import { Children, MyCourses, PublicCourses } from '../components/HomeCourses';
 import { LatestAnnouncements, MyClasses, NextSessions } from '../components/HomeClasses';
+import { NextTasks } from '../components/Tasks';
 import { Card, LoadState, Page, Totals } from '../components/ui';
 import { useLoad } from '../hooks';
 import type { TextKey } from '../i18n';
@@ -30,6 +31,7 @@ export function Home() {
         {has('parent') && <Children />}
         {has('student') && (
           <>
+            {!member.twoFactorSetupRequired && <NextTasks />}
             <MyClasses />
             <MyCourses />
           </>

@@ -1,9 +1,9 @@
-import { FILE_TYPES, type Lesson, type LessonFile } from '@coderog/contracts';
+import type { Lesson } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
-import { FileList } from '../components/FileList';
+import { FileEditor } from '../components/FileEditor';
 import { RichText } from '../components/RichText';
 import {
   Button,
@@ -20,7 +20,6 @@ import {
   TextArea,
 } from '../components/ui';
 import { useAction, useLoad } from '../hooks';
-import { uploadFile } from '../upload';
 
 export default function LessonEditor() {
   const { t } = useTranslation();
@@ -44,7 +43,13 @@ export default function LessonEditor() {
         </Link>
       </div>
       <TextForm lesson={lesson} onChange={setData} />
-      <Files lesson={lesson} onChange={setData} />
+      <Card title={t('files')}>
+        <FileEditor
+          owner={`/lessons/${lesson.id}`}
+          files={lesson.files}
+          onChange={(files) => setData({ ...lesson, files })}
+        />
+      </Card>
       <Remove lesson={lesson} />
     </Page>
   );
@@ -124,68 +129,6 @@ function TextForm({ lesson, onChange }: Props) {
         </div>
       </Form>
       <Success>{done && t('saved')}</Success>
-    </Card>
-  );
-}
-
-function Files({ lesson, onChange }: Props) {
-  const { t } = useTranslation();
-  const [percent, setPercent] = useState<number | null>(null);
-  const upload = useAction(async (chosen: File) => {
-    setPercent(0);
-    try {
-      const file = await uploadFile(lesson.id, chosen, setPercent);
-      onChange({ ...lesson, files: [...lesson.files, file] });
-    } finally {
-      setPercent(null);
-    }
-  });
-  const remove = useAction(async (file: LessonFile) => {
-    await api('DELETE', `/files/${file.id}`);
-    onChange({ ...lesson, files: lesson.files.filter(({ id }) => id !== file.id) });
-  });
-  return (
-    <Card title={t('files')}>
-      <FileList
-        files={lesson.files}
-        action={(file) => (
-          <ConfirmButton
-            label={t('remove')}
-            busy={remove.busy || upload.busy}
-            onConfirm={() => void remove.run(file)}
-          />
-        )}
-      />
-      <ErrorMessage error={remove.error} />
-      <Field
-        label={t('addFile')}
-        hint={t('fileHint')}
-        type="file"
-        accept={Object.keys(FILE_TYPES)
-          .map((ending) => `.${ending}`)
-          .join()}
-        disabled={upload.busy}
-        onChange={({ target }) => {
-          const [file] = target.files ?? [];
-          // Choosing the same file again must work after an error.
-          target.value = '';
-          if (file) void upload.run(file);
-        }}
-      />
-      <div role="status">
-        {percent !== null && (
-          <div className="mt-3">
-            <p>{t('uploading', { percent })}</p>
-            <progress
-              aria-label={t('uploading', { percent })}
-              className="h-2 w-full"
-              value={percent}
-              max={100}
-            />
-          </div>
-        )}
-      </div>
-      <ErrorMessage error={upload.error} />
     </Card>
   );
 }

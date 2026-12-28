@@ -11,6 +11,7 @@ import type {
 } from '@coderog/contracts';
 import { and, asc, desc, eq, ilike, lt, or, sql } from 'drizzle-orm';
 import {
+  assessments,
   attendanceRecords,
   classes,
   classSchedules,
@@ -135,7 +136,7 @@ export class ClassesService {
     });
   }
 
-  /** Only a class without any attendance. Others are ended, which keeps the records. */
+  /** Only a class without attendance or assessments. Others are ended, which keeps the records. */
   async delete(auth: Auth, id: string, client: ClientInfo): Promise<void> {
     await this.db.run(async (tx) => {
       const { row } = await this.access.forStaff(tx, auth, id, 'edit', true);
@@ -145,8 +146,13 @@ export class ClassesService {
         .innerJoin(classSessions, eq(classSessions.id, attendanceRecords.sessionId))
         .where(eq(classSessions.classId, id))
         .limit(1);
-      if (record) {
-        throw new ProblemException(409, 'class_in_use', 'It has attendance. End it instead');
+      const [task] = await tx
+        .select({ id: assessments.id })
+        .from(assessments)
+        .where(eq(assessments.classId, id))
+        .limit(1);
+      if (record || task) {
+        throw new ProblemException(409, 'class_in_use', 'It has records. End it instead');
       }
       await tx.delete(classes).where(eq(classes.id, id));
       await this.record(tx, auth, client, 'class.deleted', row);

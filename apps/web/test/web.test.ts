@@ -51,7 +51,16 @@ describe('texts for values from the server', () => {
   });
 
   it('explain every error that people can meet', () => {
-    const code = ['announcements', 'classes', 'courses', 'identity', 'organization', 'platform']
+    const code = [
+      'announcements',
+      'assessments',
+      'files',
+      'classes',
+      'courses',
+      'identity',
+      'organization',
+      'platform',
+    ]
       .map((module) => new URL(`../../api/src/modules/${module}/`, import.meta.url))
       .flatMap((dir) => readdirSync(dir).map((name) => readFileSync(new URL(name, dir), 'utf8')))
       .join('');

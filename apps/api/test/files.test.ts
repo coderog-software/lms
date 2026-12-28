@@ -3,10 +3,10 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { CourseDetail, FileUpload, Lesson, LessonFile } from '@coderog/contracts';
+import type { CourseDetail, FileUpload, Lesson, FileInfo } from '@coderog/contracts';
 import { AwsClient } from 'aws4fetch';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { parseRange } from '../src/modules/courses/range.js';
+import { parseRange } from '../src/modules/files/index.js';
 import { FILE_STORAGE, type FileStorage, matchesType } from '../src/modules/files/index.js';
 import { runAsTenant, TenantResolver } from '../src/modules/tenancy/index.js';
 import { Worker } from '../src/modules/jobs/index.js';
@@ -274,7 +274,7 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
   it('shows only finished files', async () => {
     await start('waiting.txt', 5);
     const lesson = (await owner.call('GET', `/lessons/${lessonId}`)).json<{
-      files: LessonFile[];
+      files: FileInfo[];
     }>();
     expect(lesson.files.map((file) => file.name)).not.toContain('waiting.txt');
   });

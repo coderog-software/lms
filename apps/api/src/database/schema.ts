@@ -1,4 +1,9 @@
-import type { NewOrganization, TenantType } from '@coderog/contracts';
+import {
+  type AnswerValue,
+  type NewOrganization,
+  QUESTION_KINDS,
+  type TenantType,
+} from '@coderog/contracts';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -8,6 +13,7 @@ import {
   date,
   integer,
   jsonb,
+  numeric,
   pgTable,
   smallint,
   text,
@@ -212,7 +218,10 @@ export const files = pgTable('files', {
     .primaryKey()
     .default(sql`uuidv7()`),
   tenantId: uuid('tenant_id').notNull(),
-  lessonId: uuid('lesson_id').notNull(),
+  /** Exactly one of these three is set. */
+  lessonId: uuid('lesson_id'),
+  assessmentId: uuid('assessment_id'),
+  submissionId: uuid('submission_id'),
   name: text('name').notNull(),
   mimeType: text('mime_type').notNull(),
   size: bigint('size', { mode: 'number' }).notNull(),
@@ -341,6 +350,83 @@ export const announcements = pgTable('announcements', {
   title: text('title').notNull(),
   body: text('body').notNull(),
   createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+// --- Assignments, quizzes and exams -------------------------------------------------
+
+const points = (name: string) => numeric(name, { mode: 'number' });
+
+export const assessments = pgTable('assessments', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  classId: uuid('class_id'),
+  kind: text('kind', { enum: ['assignment', 'quiz'] }).notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  published: boolean('published').notNull().default(false),
+  opensAt: instant('opens_at'),
+  dueAt: instant('due_at'),
+  acceptLate: boolean('accept_late').notNull().default(true),
+  maxPoints: points('max_points').notNull().default(0),
+  timeLimitMinutes: integer('time_limit_minutes'),
+  maxAttempts: smallint('max_attempts').notNull().default(1),
+  shuffle: boolean('shuffle').notNull().default(false),
+  showResults: text('show_results', { enum: ['at_once', 'after_due'] })
+    .notNull()
+    .default('at_once'),
+  showAnswers: boolean('show_answers').notNull().default(true),
+  paperVersion: integer('paper_version').notNull().default(0),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const questions = pgTable('questions', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  assessmentId: uuid('assessment_id'),
+  position: integer('position').notNull().default(0),
+  kind: text('kind', { enum: QUESTION_KINDS }).notNull(),
+  text: text('text').notNull(),
+  points: points('points').notNull(),
+  explanation: text('explanation').notNull().default(''),
+  content: jsonb('content')
+    .$type<{
+      options?: { id: string; text: string; correct: boolean }[];
+      correct?: boolean;
+      accepted?: string[];
+    }>()
+    .notNull(),
+});
+
+export const submissions = pgTable('submissions', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  assessmentId: uuid('assessment_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  number: smallint('number').notNull().default(1),
+  status: text('status', { enum: ['active', 'submitted', 'marked'] })
+    .notNull()
+    .default('active'),
+  startedAt: instant('started_at').notNull().defaultNow(),
+  endsAt: instant('ends_at'),
+  submittedAt: instant('submitted_at'),
+  body: text('body').notNull().default(''),
+  points: points('points'),
+  feedback: text('feedback').notNull().default(''),
+  markedBy: uuid('marked_by'),
+  markedAt: instant('marked_at'),
+});
+
+export const answers = pgTable('answers', {
+  tenantId: uuid('tenant_id').notNull(),
+  submissionId: uuid('submission_id').notNull(),
+  questionId: uuid('question_id').notNull(),
+  value: jsonb('value').$type<AnswerValue>(),
+  givenAt: bigint('given_at', { mode: 'number' }).notNull(),
+  points: points('points'),
+  feedback: text('feedback').notNull().default(''),
+  markedBy: uuid('marked_by'),
 });
 
 /** Platform tables. Only the platform module can reach them, through its own database role. */

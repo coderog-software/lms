@@ -7,6 +7,13 @@ export const ATTENDANCE_MINUTES_BEFORE = 60;
 /** Students open the meeting from this long before a lesson. */
 export const JOIN_MINUTES_BEFORE = 15;
 
+export const QUESTION_KINDS = ['single', 'multiple', 'true_false', 'short', 'essay'] as const;
+/** Answers that arrive this late still count, because a slow connection is nobody's fault. */
+export const GRACE_SECONDS = 30;
+export const MAX_SUBMISSION_FILES = 10;
+/** How often an exam saves, on average. */
+export const SAVE_EVERY_SECONDS = 30;
+
 export const LOGO_MAX_BYTES = 256 * 1024;
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 

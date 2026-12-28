@@ -4,10 +4,10 @@ import { and, eq, sql } from 'drizzle-orm';
 import { courseModules, lessons } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
+import { FileService } from '../files/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { CourseAccess, lessonNotFound } from './course-access.js';
 import { moduleNotFound } from './courses.service.js';
-import { LessonFiles } from './lesson-files.js';
 
 const MAX_LESSONS = 500;
 
@@ -17,7 +17,7 @@ export class LessonsService {
   constructor(
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(CourseAccess) private readonly access: CourseAccess,
-    @Inject(LessonFiles) private readonly files: LessonFiles,
+    @Inject(FileService) private readonly files: FileService,
   ) {}
 
   async create(auth: Auth, courseId: string, { moduleId, title }: NewLesson): Promise<Lesson> {
@@ -77,7 +77,7 @@ export class LessonsService {
         .from(lessons)
         .where(eq(lessons.id, lesson.id))
         .for('update');
-      await this.files.deleteOf(tx, [id]);
+      await this.files.deleteOf(tx, 'lesson', [id]);
       await tx.delete(lessons).where(eq(lessons.id, id));
     });
   }
@@ -95,6 +95,14 @@ export class LessonsService {
 
   private async toLesson(tx: TenantTransaction, row: typeof lessons.$inferSelect): Promise<Lesson> {
     const { id, courseId, title, body, videoUrl, published } = row;
-    return { id, courseId, title, body, videoUrl, published, files: await this.files.list(tx, id) };
+    return {
+      id,
+      courseId,
+      title,
+      body,
+      videoUrl,
+      published,
+      files: await this.files.list(tx, 'lesson', id),
+    };
   }
 }
