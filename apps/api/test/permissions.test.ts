@@ -32,6 +32,12 @@ const NOBODY = '00000000-0000-7000-8000-000000000000';
 const OWNER_ADMIN: PresetRoleKey[] = ['owner', 'admin'];
 const MANAGERS: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'support_staff'];
 const READERS: PresetRoleKey[] = [...MANAGERS, 'academic_coordinator'];
+const COURSE_CREATORS: PresetRoleKey[] = [
+  ...OWNER_ADMIN,
+  'branch_manager',
+  'academic_coordinator',
+  'teacher',
+];
 
 /**
  * Written out by hand on purpose: if the code gives a role more or less than this, a test fails.
@@ -88,6 +94,15 @@ const MATRIX: [
     { kind: 'branch', name: 'New name' },
   ],
   ['delete a branch', 'DELETE', `/organization/units/${NOBODY}`, OWNER_ADMIN],
+  ['see where to open a course', 'GET', '/courses/places', COURSE_CREATORS],
+  ['open a course', 'POST', '/courses', COURSE_CREATORS, {}],
+  ['see personal details', 'GET', `/users/${NOBODY}/profile`, MANAGERS],
+  ['change personal details', 'PUT', `/users/${NOBODY}/profile`, MANAGERS, {}],
+  ['see guardians', 'GET', `/users/${NOBODY}/guardians`, MANAGERS],
+  ['add a guardian', 'PUT', `/users/${NOBODY}/guardians/${NOBODY}`, MANAGERS],
+  ['remove a guardian', 'DELETE', `/users/${NOBODY}/guardians/${NOBODY}`, MANAGERS],
+  ['see the courses they run', 'GET', '/courses', PRESET_ROLE_KEYS],
+  ['see the courses they learn', 'GET', '/learning/courses', PRESET_ROLE_KEYS],
   ['see their own session', 'GET', '/auth/session', PRESET_ROLE_KEYS],
   ['see their own devices', 'GET', '/me/sessions', PRESET_ROLE_KEYS],
 ];
@@ -113,6 +128,7 @@ describe('every route', () => {
     'GET /api/v1/site',
     'GET /api/v1/site/branches',
     'GET /api/v1/site/branches/:id',
+    'GET /api/v1/site/courses',
     'GET /api/v1/site/logo',
     'GET /health/live',
     'GET /health/ready',
@@ -146,7 +162,7 @@ describe('every route', () => {
     );
     const needed = routes(app)
       .filter((route) => route.rule?.kind === 'permission')
-      .map((route) => route.name.replace(':assignmentId', ':id'));
+      .map((route) => route.name.replace(/:(assignment|guardian)Id/, ':id'));
     expect(needed.filter((name) => !checked.includes(name))).toEqual([]);
   });
 

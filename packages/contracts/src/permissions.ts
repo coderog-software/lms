@@ -13,6 +13,9 @@ export const PERMISSIONS = [
   'roles.assign',
   'roles.manage',
   'audit.read',
+  'courses.create',
+  'courses.manage',
+  'enrollments.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -41,16 +44,35 @@ export const PRESET_ROLES = {
   owner: { permissions: PERMISSIONS, scope: 'tenant', staff: true },
   admin: { permissions: everythingButOwnership, scope: 'tenant', staff: true },
   branch_manager: {
-    permissions: ['users.read', 'users.manage', 'roles.read', 'roles.assign'],
+    permissions: [
+      'users.read',
+      'users.manage',
+      'roles.read',
+      'roles.assign',
+      'courses.create',
+      'courses.manage',
+      'enrollments.manage',
+    ],
     scope: 'any',
     staff: true,
   },
-  academic_coordinator: { permissions: ['users.read', 'roles.read'], scope: 'any', staff: true },
-  teacher: { permissions: [], scope: 'any', staff: true },
+  academic_coordinator: {
+    permissions: [
+      'users.read',
+      'roles.read',
+      'courses.create',
+      'courses.manage',
+      'enrollments.manage',
+    ],
+    scope: 'any',
+    staff: true,
+  },
+  /** Teachers also run the courses they are named on, whatever their permissions are. */
+  teacher: { permissions: ['courses.create'], scope: 'any', staff: true },
   assistant_teacher: { permissions: [], scope: 'any', staff: true },
   accountant: { permissions: ['users.read'], scope: 'any', staff: true },
   support_staff: {
-    permissions: ['users.read', 'users.manage', 'roles.read', 'roles.assign'],
+    permissions: ['users.read', 'users.manage', 'roles.read', 'roles.assign', 'enrollments.manage'],
     scope: 'any',
     staff: true,
   },
@@ -62,3 +84,7 @@ export type PresetRoleKey = keyof typeof PRESET_ROLES;
 export const PRESET_ROLE_KEYS = Object.keys(PRESET_ROLES) as PresetRoleKey[];
 
 export const presetRole = (key: PresetRoleKey): PresetRole => PRESET_ROLES[key];
+
+/** Custom roles count as staff: they exist to give someone extra permissions. */
+export const isStaff = (assignments: readonly { preset: PresetRoleKey | null }[]): boolean =>
+  assignments.some(({ preset }) => preset === null || PRESET_ROLES[preset].staff);

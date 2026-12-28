@@ -9,6 +9,8 @@ import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
 import { People } from './people.js';
+import { ProfilesController } from './profiles.controller.js';
+import { ProfilesService } from './profiles.service.js';
 import { RateLimiter } from './rate-limiter.js';
 import { RolesController } from './roles.controller.js';
 import { RolesService } from './roles.service.js';
@@ -18,7 +20,13 @@ import { UsersService } from './users.service.js';
 
 @Module({
   imports: [AuditModule, OrganizationModule],
-  controllers: [AuthController, AccountController, UsersController, RolesController],
+  controllers: [
+    AuthController,
+    AccountController,
+    UsersController,
+    ProfilesController,
+    RolesController,
+  ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AccessLinksService,
@@ -29,6 +37,7 @@ import { UsersService } from './users.service.js';
     RolesService,
     SessionsService,
     UsersService,
+    ProfilesService,
   ],
 })
 export class IdentityModule {}

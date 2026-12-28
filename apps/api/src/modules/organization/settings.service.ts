@@ -9,7 +9,7 @@ import {
   type Overview,
 } from '@coderog/contracts';
 import { asc, count, eq, sql } from 'drizzle-orm';
-import { orgUnits, tenantLogos, tenantSettings, users } from '../../database/schema.js';
+import { courses, orgUnits, tenantLogos, tenantSettings, users } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
@@ -78,12 +78,14 @@ export class SettingsService {
         .select({ total: count() })
         .from(orgUnits)
         .where(eq(orgUnits.kind, 'branch'));
+      const [opened] = await tx.select({ total: count() }).from(courses);
       const [settings] = await tx.select({ logoUrl: tenantSettings.logoUrl }).from(tenantSettings);
       const total = (status: string) => people.find((row) => row.status === status)?.total ?? 0;
       return {
         activePeople: total('active'),
         invitedPeople: total('invited'),
         branches: branches?.total ?? 0,
+        courses: opened?.total ?? 0,
         hasLogo: Boolean(settings?.logoUrl),
       };
     });
@@ -198,7 +200,7 @@ export class SettingsService {
         const cause = (error as { cause?: { code?: string } }).cause;
         // 23503: something, such as a person's role, still points at it.
         if (cause?.code !== '23503') throw error;
-        throw new ProblemException(409, 'org_unit_in_use', 'People still have roles there');
+        throw new ProblemException(409, 'org_unit_in_use', 'People or courses still belong there');
       }
       await this.audit.record(tx, client, {
         action: 'branch.deleted',

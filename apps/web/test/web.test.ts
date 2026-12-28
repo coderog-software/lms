@@ -6,10 +6,12 @@ import {
   PERMISSIONS,
   PLATFORM_AUDIT_ACTIONS,
   PRESET_ROLE_KEYS,
+  videoEmbedUrl,
 } from '@coderog/contracts';
 import { describe, expect, it } from 'vitest';
 import { readableTextOn } from '../src/color';
 import { countries } from '../src/intl';
+import { moveLesson, moveModule } from '../src/outline';
 import { suggestSlug } from '../src/platform/slug';
 
 const dir = new URL('../src/locales/', import.meta.url);
@@ -49,7 +51,7 @@ describe('texts for values from the server', () => {
   });
 
   it('explain every error that people can meet', () => {
-    const code = ['identity', 'organization', 'platform']
+    const code = ['courses', 'identity', 'organization', 'platform']
       .map((module) => new URL(`../../api/src/modules/${module}/`, import.meta.url))
       .flatMap((dir) => readdirSync(dir).map((name) => readFileSync(new URL(name, dir), 'utf8')))
       .join('');
@@ -101,4 +103,46 @@ describe('countries', () => {
     expect(list.size).toBeGreaterThan(230);
     for (const code of ['SU', 'UK', 'DD', 'EU', 'ZZ']) expect(list.has(code), code).toBe(false);
   });
+});
+
+describe('the order of a course', () => {
+  const lesson = (id: string) => ({ id, title: id, published: true });
+  const course = [
+    { id: 'A', title: 'A', lessons: [lesson('1'), lesson('2')] },
+    { id: 'B', title: 'B', lessons: [lesson('3')] },
+  ];
+  const shape = (modules: typeof course) =>
+    modules.map(({ id, lessons }) => id + lessons.map((l) => l.id).join('')).join(' ');
+
+  it.each([
+    ['1', 1, 'A21 B3'],
+    ['2', 1, 'A1 B23'],
+    ['3', -1, 'A123 B'],
+    ['1', -1, 'A12 B3'],
+    ['3', 1, 'A12 B3'],
+    ['missing', 1, 'A12 B3'],
+  ] as const)('moves lesson %s by %i', (id, by, expected) => {
+    expect(shape(moveLesson(course, id, by))).toBe(expected);
+  });
+
+  it('moves sections', () => {
+    expect(shape(moveModule(course, 'A', 1))).toBe('B3 A12');
+    expect(shape(moveModule(course, 'A', -1))).toBe('A12 B3');
+  });
+});
+
+describe('videoEmbedUrl', () => {
+  const youtube = 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ';
+  it.each([
+    ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10', youtube],
+    ['https://youtu.be/dQw4w9WgXcQ?si=abc', youtube],
+    ['https://m.youtube.com/shorts/dQw4w9WgXcQ', youtube],
+    ['https://www.youtube.com/live/dQw4w9WgXcQ', youtube],
+    ['https://vimeo.com/76979871', 'https://player.vimeo.com/video/76979871'],
+    ['https://vimeo.com/76979871/ab12cd', 'https://player.vimeo.com/video/76979871?h=ab12cd'],
+    ['https://www.youtube.com/@channel', null],
+    ['https://youtube.com.example.org/watch?v=dQw4w9WgXcQ', null],
+    ['javascript:alert(1)', null],
+    ['not a link', null],
+  ])('%s', (link, expected) => expect(videoEmbedUrl(link)).toBe(expected));
 });

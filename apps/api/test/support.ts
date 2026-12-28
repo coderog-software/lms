@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { Permission, PresetRoleKey } from '@coderog/contracts';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
@@ -30,6 +32,7 @@ export function testConfig(overrides: Partial<Record<keyof AppConfig, string>> =
     BASE_DOMAIN: 'lms.test',
     PUBLIC_URL: 'http://lms.test',
     APP_KEY: '0123456789abcdef'.repeat(4),
+    STORAGE_PATH: path.join(tmpdir(), 'coderog-test-files'),
     ...overrides,
   });
 }
@@ -116,6 +119,7 @@ export async function freshTenant(): Promise<TestTenant> {
 export interface Person {
   id: string;
   username: string;
+  cookie: string;
   /** Sends a request as this person. */
   call: (method: Method, url: string, payload?: object) => Promise<Reply>;
 }
@@ -162,7 +166,7 @@ export async function addPerson(
     );
     return userId;
   });
-  return { id, username, call: caller(app, tenant.host, token) };
+  return { id, username, cookie: `coderog=${token}`, call: caller(app, tenant.host, token) };
 }
 
 export const caller =

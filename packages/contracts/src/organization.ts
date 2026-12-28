@@ -61,6 +61,7 @@ export const overviewSchema = z.object({
   activePeople: z.number().int(),
   invitedPeople: z.number().int(),
   branches: z.number().int(),
+  courses: z.number().int(),
   hasLogo: z.boolean(),
 });
 export type Overview = z.infer<typeof overviewSchema>;

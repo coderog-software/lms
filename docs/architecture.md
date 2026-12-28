@@ -48,6 +48,8 @@ apps/api/src/modules/
 ├── access/         What a person may do, and the decorators that protect routes
 ├── identity/       Signing in, sessions, people and roles
 ├── audit/          The activity log
+├── courses/        Courses, lessons, enrollment and progress
+├── files/          Where uploaded content is stored
 ├── jobs/           Background work
 ├── mail/           Sends email
 └── health/         Checks for load balancers
@@ -62,6 +64,15 @@ Every route needs `@Public()`, `@SignedIn()`, `@RequirePermission('...')` or `@P
 refused, and `permissions.test.ts` fails until each route is listed there with the roles that may use
 it. A permission can be limited to a branch, so the service must also check _where_ with
 `auth.access`. See [Accounts and permissions](accounts.md).
+
+Teachers may change their own courses without any permission, so those routes only need a signed-in
+person and `CourseAccess` decides for each course. `courses.test.ts` lists who may do what.
+
+## Uploaded files
+
+An upload has three steps, the same for a local folder and for S3: ask for a place, send the content,
+report that it is complete. The server then checks the size and the first bytes, and only then shows
+the file. Every download checks again whether the person may see the lesson.
 
 ## Background work
 

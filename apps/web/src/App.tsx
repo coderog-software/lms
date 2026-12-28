@@ -1,15 +1,30 @@
-import type { Permission, Site } from '@coderog/contracts';
+import { isStaff, type Permission, type Site } from '@coderog/contracts';
 import { lazy } from 'react';
 import { BrowserRouter, Route } from 'react-router';
 import { Loading } from './components/ui';
 import { Home } from './pages/Home';
 import { Login } from './pages/Login';
 import { ForgotPassword, SetPassword } from './pages/Password';
-import { SessionProvider, SiteProvider, useCan, useSession, useSite } from './session';
+import { SessionProvider, SiteProvider, useCan, useMember, useSession, useSite } from './session';
 import { type PrivatePage, Shell } from './Shell';
 
 /** Visitors never download these. */
-const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission })[] = [
+const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' })[] = [
+  {
+    path: '/courses',
+    label: 'courses',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/Courses')),
+  },
+  {
+    path: '/courses/new',
+    needs: 'courses.create',
+    Screen: lazy(() => import('./pages/NewCourse')),
+  },
+  { path: '/courses/:id', needs: 'staff', Screen: lazy(() => import('./pages/Course')) },
+  { path: '/lessons/:id', needs: 'staff', Screen: lazy(() => import('./pages/LessonEditor')) },
+  { path: '/learn/:id', Screen: lazy(() => import('./pages/LearnCourse')) },
+  { path: '/learn/lessons/:id', Screen: lazy(() => import('./pages/LearnLesson')) },
   {
     path: '/people',
     label: 'people',
@@ -69,9 +84,10 @@ function Site() {
   const { site } = useSite();
   const { session } = useSession();
   const can = useCan();
+  const staff = isStaff(useMember()?.assignments ?? []);
   const pages = PAGES.map(({ needs, label, ...page }) => ({
     ...page,
-    allowed: !needs || can(needs),
+    allowed: !needs || (needs === 'staff' ? staff : can(needs)),
     // A solo tutor has one branch and never needs to know about it.
     label: page.path === '/branches' && site.type === 'individual_tutor' ? undefined : label,
   }));

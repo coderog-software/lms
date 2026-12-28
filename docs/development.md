@@ -5,7 +5,7 @@ You need Node.js 24, pnpm 10 and Docker.
 ```sh
 pnpm install
 pnpm build
-pnpm test:db          # starts a throwaway PostgreSQL, PgBouncer and mailbox
+pnpm test:db          # starts a throwaway PostgreSQL, PgBouncer, S3 storage and mailbox
 pnpm test
 ```
 

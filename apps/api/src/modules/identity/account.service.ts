@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { RecoveryCodes, TwoFactorSetup } from '@coderog/contracts';
+import { isStaff, type RecoveryCodes, type TwoFactorSetup } from '@coderog/contracts';
 import { and, eq, isNull } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { recoveryCodes, users, userTokens } from '../../database/schema.js';
@@ -11,7 +11,7 @@ import { OrganizationReader } from '../organization/index.js';
 import { currentTenant, TenantDb } from '../tenancy/index.js';
 import { AuthService, passwordLimit, twoFactorLimit } from './auth.service.js';
 import { verifyPassword } from './passwords.js';
-import { isStaff, type UserRow } from './people.js';
+import { type UserRow } from './people.js';
 import { RateLimiter } from './rate-limiter.js';
 import { open, seal } from './secret-box.js';
 import { SessionsService } from './sessions.service.js';

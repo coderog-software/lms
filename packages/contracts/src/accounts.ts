@@ -242,6 +242,16 @@ export const AUDIT_ACTIONS = [
   'branch.created',
   'branch.updated',
   'branch.deleted',
+  'user.profile_updated',
+  'guardian.added',
+  'guardian.removed',
+  'course.created',
+  'course.updated',
+  'course.deleted',
+  'course.teacher_added',
+  'course.teacher_removed',
+  'enrollment.added',
+  'enrollment.removed',
 ] as const;
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof auditActionSchema>;

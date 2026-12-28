@@ -4,8 +4,9 @@ An open-source learning management system for one tutor, or for a network of ins
 countries. One installation can host many organizations (tenants), each with its own data, branding
 and web address.
 
-> **Status: early development.** Tenant isolation, accounts, roles, sign-up, branding,
-> platform administration, four languages and Docker hosting are built. There are no courses yet, so don't use it with real students. See the [roadmap](#roadmap).
+> **Status: first usable version.** A tutor can publish courses with lessons, videos and files, enroll
+> students and follow their progress. Timetables, exams and payments are not built yet. See the
+> [roadmap](#roadmap).
 
 ## Try it
 
@@ -49,6 +50,7 @@ docker compose run --rm migrate node dist/cli/main.js platform:invite --name "Yo
 
 - [Hosting](docs/hosting.md): HTTPS, custom domains, more servers, backups and upgrades
 - [Platform administration](docs/platform.md): sign-up, organizations and administrators
+- [Courses](docs/courses.md): lessons, files, students, parents and who may do what
 - [Accounts and permissions](docs/accounts.md): signing in, roles and who can change whom
 - [Architecture](docs/architecture.md): tenant isolation and module rules
 - [Development](docs/development.md): run, test and change the code
@@ -61,7 +63,7 @@ The API is described at `/api/docs` on a running server.
 1. **Foundation: built**
 2. **Accounts and permissions: built**
 3. **Tenants and platform administration: built**
-4. Courses, lessons and enrollment (first usable release)
+4. **Courses, lessons and enrollment: built** (first usable version)
 5. Classes, timetables and attendance
 6. Assignments, quizzes and exams
 7. Payments and subscription plans

@@ -1,8 +1,9 @@
-import type { Overview } from '@coderog/contracts';
+import type { Overview, PresetRoleKey } from '@coderog/contracts';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { AssignmentName } from '../components/AssignmentName';
 import { Branches } from '../components/Branches';
+import { Children, MyCourses, PublicCourses } from '../components/HomeCourses';
 import { Card, LoadState, Page, Totals } from '../components/ui';
 import { useLoad } from '../hooks';
 import type { TextKey } from '../i18n';
@@ -14,10 +15,13 @@ export function Home() {
   const can = useCan();
   const member = useMember();
   if (member) {
+    const has = (preset: PresetRoleKey) =>
+      member.assignments.some((assignment) => assignment.preset === preset);
     return (
       <Page first title={t('hello', { name: member.user.displayName })}>
         {can('organization.manage') && !member.twoFactorSetupRequired && <Dashboard />}
-        <p className="mt-6 max-w-prose text-slate-700">{t('coursesSoon')}</p>
+        {has('parent') && <Children />}
+        {has('student') && <MyCourses />}
         <h2 className="mt-8 text-lg font-semibold">{t('yourRoles')}</h2>
         <ul className="mt-2 list-inside list-disc">
           {member.assignments.map((assignment) => (
@@ -31,7 +35,7 @@ export function Home() {
   }
   return (
     <Page first title={t('welcome', { name: site.name })}>
-      <p className="mt-3 max-w-prose text-slate-700">{t('coursesSoon')}</p>
+      <PublicCourses />
       {site.type !== 'individual_tutor' && <Branches />}
     </Page>
   );
@@ -49,6 +53,7 @@ function Dashboard() {
     { done: data.hasLogo, to: '/settings', text: 'step.logo' },
     ...(solo ? [] : [{ done: data.branches > 1, to: '/branches', text: 'step.branches' as const }]),
     { done: data.activePeople + data.invitedPeople > 1, to: '/people/new', text: 'step.people' },
+    { done: data.courses > 0, to: '/courses/new', text: 'step.course' },
   ];
   return (
     <>

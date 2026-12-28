@@ -37,6 +37,23 @@ Set `SMTP_URL` and `MAIL_FROM` in `.env` to send invitations and password resets
 create one-time links on a person's page and hand them over. The `worker` container sends the email;
 `docker compose logs worker` shows problems.
 
+## Uploaded files
+
+Files are kept in the Docker volume `files`, up to `MAX_UPLOAD_MB` each and `TENANT_STORAGE_GB` for
+each organization. That suits one machine.
+
+With several machines or many videos, use S3 or something compatible, such as Cloudflare R2. Set
+`S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in `.env`.
+Browsers then send and fetch files there directly, with links that expire. That needs:
+
+- A private bucket at an `https://` address that browsers can reach.
+- A CORS rule on the bucket that allows `PUT` with the `Content-Type` header from your sites' addresses.
+
+Choose before people upload files. Changing the setting later doesn't move existing files; copy them
+yourself, with the same names.
+
+Files are checked for their type and size, not for viruses.
+
 ## Organizations
 
 In `multi` mode, `BASE_DOMAIN` itself shows the platform's own site, where administrators add
@@ -69,12 +86,19 @@ Dump as the `postgres` user, because row-level security also applies to the tabl
 docker compose exec -T db pg_dump -U postgres -Fc coderog > coderog.dump
 ```
 
+Uploaded files are not in the database. Unless they are in S3, copy them too:
+
+```sh
+docker compose exec -T app tar -C /data/files -cz . > files.tar.gz
+```
+
 Restore into an empty database:
 
 ```sh
 docker compose stop app worker
 docker compose exec -T db pg_restore -U postgres -d coderog --clean --if-exists < coderog.dump
 docker compose start app worker
+docker compose exec -T app tar -C /data/files -xz < files.tar.gz
 ```
 
 Keep copies on another machine, along with `.env`. Without its `APP_KEY`, two-factor codes from a

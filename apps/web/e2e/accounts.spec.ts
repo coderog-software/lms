@@ -49,6 +49,7 @@ test('each person sees only the pages for their role', async ({ page }) => {
   await signIn(page, NETWORK, 'owner');
   await expect(title(page)).toHaveText('Hello, Amara Jayasinghe');
   await expect(menu).toHaveText([
+    'Courses',
     'People',
     'Roles',
     'Branches',
@@ -154,6 +155,8 @@ for (const language of ['en', 'ar'] as const) {
     await expect(page.getByRole('navigation')).toBeVisible();
     for (const path of [
       '/',
+      '/courses',
+      '/courses/new',
       '/people',
       '/people/new',
       '/roles',
@@ -166,6 +169,21 @@ for (const language of ['en', 'ar'] as const) {
     ]) {
       await check(path);
     }
+    // The course with its lessons, first for its teachers and then as students see it.
+    const course = page.getByRole('link', { name: 'Everyday English' });
+    const lesson = page.getByRole('link', { name: 'Meeting someone new' });
+    await page.goto(`${NETWORK}/courses`);
+    await course.click();
+    await expect(lesson).toBeVisible();
+    const id = page.url().split('/').at(-1);
+    await check(`/courses/${id}`);
+    await lesson.click();
+    await expect(page.locator('textarea')).toBeVisible();
+    await check(`/lessons/${page.url().split('/').at(-1)}`);
+    await check(`/learn/${id}`);
+    await lesson.click();
+    await expect(page.locator('.rich-text')).toBeVisible();
+    await check(`/learn/lessons/${page.url().split('/').at(-1)}`);
     await page.goto(`${NETWORK}/people`);
     await page.locator('main li a').first().click();
     await expect(page.locator('dl')).toBeVisible();

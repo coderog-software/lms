@@ -1,12 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { DeviceList } from '@coderog/contracts';
+import { isStaff, type DeviceList } from '@coderog/contracts';
 import { and, desc, eq, gt, lt, ne, or } from 'drizzle-orm';
 import { sessions, users } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import type { Auth } from '../access/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
-import { isStaff, People, toAssignment } from './people.js';
+import { People, toAssignment } from './people.js';
 import { hashToken, newToken } from './tokens.js';
 
 const DAY_MS = 86_400_000;

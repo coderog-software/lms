@@ -1,4 +1,4 @@
-# Throwaway database, connection pooler and mailbox for tests and development.
+# Throwaway database, connection pooler, file storage and mailbox for tests and development.
 name: coderog-test
 services:
   db:
@@ -30,6 +30,12 @@ services:
       MAX_CLIENT_CONN: '200'
     ports: ['127.0.0.1:56432:5432']
     depends_on: { db: { condition: service_healthy } }
+  # File storage that speaks S3.
+  s3:
+    image: versity/versitygw:v1.12.0
+    entrypoint: [sh, -c, 'mkdir -p /tmp/s3 && exec versitygw posix /tmp/s3']
+    environment: { ROOT_ACCESS_KEY: test, ROOT_SECRET_KEY: test-secret }
+    ports: ['127.0.0.1:57070:7070']
   # Catches all email. Read it at http://localhost:8025.
   mail:
     image: axllent/mailpit:v1.35

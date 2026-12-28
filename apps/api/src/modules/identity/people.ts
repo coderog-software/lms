@@ -1,10 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import {
-  PRESET_ROLES,
-  type Assignment,
-  type Permission,
-  type PresetRoleKey,
-} from '@coderog/contracts';
+import { type Assignment, type Permission, type PresetRoleKey } from '@coderog/contracts';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { roleAssignments, roles, type users } from '../../database/schema.js';
 import { Access, presetPermissions } from '../access/index.js';
@@ -68,10 +63,6 @@ export class People {
     return this.organization.units(tx);
   }
 }
-
-/** Custom roles count as staff: they exist to give someone extra permissions. */
-export const isStaff = (assignments: readonly Assignment[]): boolean =>
-  assignments.some(({ preset }) => preset === null || PRESET_ROLES[preset].staff);
 
 export const toAssignment = (role: AssignedRole): Assignment => ({
   id: role.id,

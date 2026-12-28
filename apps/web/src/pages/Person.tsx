@@ -5,6 +5,7 @@ import { useParams } from 'react-router';
 import { api } from '../api';
 import { AssignmentName } from '../components/AssignmentName';
 import { firstChoice, RolePicker, toAssignment, type RoleChoice } from '../components/RolePicker';
+import { Guardians, PersonalDetails } from '../components/PersonProfile';
 import {
   Button,
   Card,
@@ -57,6 +58,10 @@ export default function Person() {
       {user.canManage && (
         <>
           <EditDetails user={user} onChange={setData} />
+          <PersonalDetails user={user} />
+          {user.assignments.some(({ preset }) => preset === 'student') && (
+            <Guardians userId={user.id} />
+          )}
           <AccountActions user={user} onChange={setData} reload={reload} />
         </>
       )}

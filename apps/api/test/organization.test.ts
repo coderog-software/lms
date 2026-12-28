@@ -83,6 +83,7 @@ describe('settings', () => {
       activePeople: 1,
       invitedPeople: 0,
       branches: 3,
+      courses: 0,
       hasLogo: false,
     });
   });

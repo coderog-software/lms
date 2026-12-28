@@ -4,6 +4,7 @@ import pg from 'pg';
 import { z } from 'zod';
 import { migrate } from '../database/migrate.js';
 import { newPassword, inviteOwner, invitePlatformAdmin, seedDemoPeople } from './people.js';
+import { seedDemoCourses } from './courses.js';
 import { createTenant, seedDemo, type NewTenant } from './tenants.js';
 
 const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection as coderog_owner)
@@ -103,6 +104,7 @@ async function main(): Promise<void> {
       const password = process.env.DEMO_PASSWORD || newPassword();
       await seedDemo(client);
       await seedDemoPeople(client, password);
+      await seedDemoCourses(client);
       console.log(`Demo organizations are ready: nimali and brightpath
 Sign in as owner, admin, teacher, student and so on (each role's name). Password: ${password}`);
     }

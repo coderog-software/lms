@@ -5,6 +5,7 @@ import {
   boolean,
   char,
   customType,
+  date,
   integer,
   jsonb,
   pgTable,
@@ -151,6 +152,106 @@ export const tenantLogos = pgTable('tenant_logos', {
   mimeType: text('mime_type').notNull(),
   content: bytea('content').notNull(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+// --- Courses ----------------------------------------------------------------------
+
+export const courses = pgTable('courses', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  tenantId: uuid('tenant_id').notNull(),
+  orgUnitId: uuid('org_unit_id'),
+  title: text('title').notNull(),
+  subject: text('subject').notNull().default(''),
+  summary: text('summary').notNull().default(''),
+  status: text('status', { enum: ['draft', 'published', 'archived'] })
+    .notNull()
+    .default('draft'),
+  listed: boolean('listed').notNull().default(false),
+  selfEnroll: boolean('self_enroll').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const courseTeachers = pgTable('course_teachers', {
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  userId: uuid('user_id').notNull(),
+});
+
+export const courseModules = pgTable('course_modules', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  title: text('title').notNull(),
+  position: integer('position').notNull(),
+});
+
+export const lessons = pgTable('lessons', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  moduleId: uuid('module_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  videoUrl: text('video_url'),
+  published: boolean('published').notNull().default(false),
+  position: integer('position').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const files = pgTable('files', {
+  id: uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`),
+  tenantId: uuid('tenant_id').notNull(),
+  lessonId: uuid('lesson_id').notNull(),
+  name: text('name').notNull(),
+  mimeType: text('mime_type').notNull(),
+  size: bigint('size', { mode: 'number' }).notNull(),
+  ready: boolean('ready').notNull().default(false),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const enrollments = pgTable('enrollments', {
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  status: text('status', { enum: ['active', 'removed'] })
+    .notNull()
+    .default('active'),
+  enrolledAt: instant('enrolled_at').notNull().defaultNow(),
+});
+
+export const lessonProgress = pgTable('lesson_progress', {
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  lessonId: uuid('lesson_id').notNull(),
+  completedAt: instant('completed_at').notNull().defaultNow(),
+});
+
+export const profiles = pgTable('profiles', {
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  phone: text('phone').notNull(),
+  birthDate: date('birth_date'),
+  school: text('school').notNull(),
+  grade: text('grade').notNull(),
+  guardianName: text('guardian_name').notNull(),
+  guardianPhone: text('guardian_phone').notNull(),
+  notes: text('notes').notNull(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const guardianships = pgTable('guardianships', {
+  tenantId: uuid('tenant_id').notNull(),
+  guardianId: uuid('guardian_id').notNull(),
+  studentId: uuid('student_id').notNull(),
 });
 
 /** Platform tables. Only the platform module can reach them, through its own database role. */

@@ -12,3 +12,67 @@
     transition: none !important;
   }
 }
+
+/* Browsers draw an empty bar so dark that it looks full. */
+progress {
+  appearance: none;
+  border: 1px solid var(--color-slate-500);
+  border-radius: 999px;
+  background: white;
+  overflow: hidden;
+
+  &::-webkit-progress-bar {
+    background: white;
+  }
+  &::-webkit-progress-value {
+    background: var(--brand);
+  }
+  &::-moz-progress-bar {
+    background: var(--brand);
+  }
+}
+
+/* The text of a lesson, which has no classes of its own. */
+.rich-text {
+  overflow-wrap: break-word;
+
+  > * + * {
+    margin-top: 1rem;
+  }
+  :is(h2, h3, h4, h5, h6) {
+    font-weight: 600;
+    margin-top: 1.5rem;
+  }
+  h2 {
+    font-size: 1.25rem;
+  }
+  h3 {
+    font-size: 1.125rem;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  :is(ul, ol) {
+    padding-inline-start: 1.5rem;
+  }
+  blockquote {
+    border-inline-start: 4px solid var(--color-slate-300);
+    padding-inline-start: 1rem;
+  }
+  code {
+    background: var(--color-slate-100);
+    font-size: 0.9em;
+  }
+  :is(pre, table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  :is(th, td) {
+    border: 1px solid var(--color-slate-300);
+    padding: 0.25rem 0.75rem;
+  }
+}

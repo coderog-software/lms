@@ -13,7 +13,7 @@ import { siteUrl } from '../modules/tenancy/index.js';
 const LINK_HOURS = 72;
 
 /** Runs work for one tenant. Row-level security applies to the owner's connection too. */
-async function asTenant<T>(
+export async function asTenant<T>(
   client: pg.Client,
   slug: string,
   work: (tenantId: string) => Promise<T>,

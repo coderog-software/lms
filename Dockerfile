@@ -12,7 +12,7 @@ RUN pnpm install --offline --frozen-lockfile \
   && pnpm --filter @coderog/api deploy --prod --legacy /out
 
 FROM ${NODE_IMAGE}
-ENV NODE_ENV=production WEB_ROOT=/app/web
+ENV NODE_ENV=production WEB_ROOT=/app/web STORAGE_PATH=/data/files
 WORKDIR /app
 COPY --from=build /out/package.json ./
 COPY --from=build /out/node_modules ./node_modules
@@ -20,6 +20,8 @@ COPY --from=build /out/dist ./dist
 COPY --from=build /out/migrations ./migrations
 COPY --from=build /src/apps/web/dist ./web
 COPY LICENSE ./
+# A new volume mounted here gets the same owner.
+RUN mkdir -p /data/files && chown node:node /data/files
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=10s --timeout=3s --start-period=20s \

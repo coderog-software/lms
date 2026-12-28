@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import cookie from '@fastify/cookie';
 import helmet from '@fastify/helmet';
-import { LOGO_MAX_BYTES, LOGO_TYPES } from '@coderog/contracts';
+import { LOGO_MAX_BYTES, LOGO_TYPES, VIDEO_ORIGINS } from '@coderog/contracts';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -41,15 +41,20 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
 
   const fastify = adapter.getInstance<FastifyInstance>();
 
+  // With S3, browsers send and fetch files there directly.
+  const storage = config.S3_ENDPOINT ? [new URL(config.S3_ENDPOINT).origin] : [];
   await fastify.register(helmet, {
     // A tenant's custom domain may have other subdomains that do not use HTTPS.
     strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: false },
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:', 'https:'],
         // React sets the tenant's brand colour through a style attribute.
         styleSrc: ["'self'", "'unsafe-inline'"],
+        frameSrc: VIDEO_ORIGINS,
+        connectSrc: ["'self'", ...storage],
+        mediaSrc: ["'self'", ...storage],
+        imgSrc: ["'self'", 'data:', 'https:', ...storage],
         frameAncestors: ["'self'"],
         // Plain http is normal on a local network or while developing.
         upgradeInsecureRequests: null,
@@ -66,6 +71,10 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     [...LOGO_TYPES],
     { parseAs: 'buffer', bodyLimit: LOGO_MAX_BYTES },
     (_request, body, done) => done(null, body),
+  );
+  // Uploads can be large, so they pass through as a stream and never fill the memory.
+  fastify.addContentTypeParser('application/octet-stream', (_request, payload, done) =>
+    done(null, payload),
   );
   fastify.decorateRequest('auth', null);
   await fastify.register(cookie);

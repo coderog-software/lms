@@ -5,3 +5,5 @@ export * from './accounts.js';
 export * from './limits.js';
 export * from './organization.js';
 export * from './platform.js';
+export * from './courses.js';
+export * from './files.js';

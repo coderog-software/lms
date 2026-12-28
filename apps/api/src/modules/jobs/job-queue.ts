@@ -4,6 +4,7 @@ import type { TenantTransaction } from '../tenancy/index.js';
 
 /** Every kind of background work and its payload. Payloads hold ids, never secrets. */
 export interface JobPayloads {
+  'files.delete': { fileIds: string[] };
   'mail.signup': { signupId: string };
   'mail.access_link': { userId: string; host: string | null; reason: 'invitation' | 'reset' };
 }

@@ -87,6 +87,33 @@ export function Field({
   );
 }
 
+export function TextArea({
+  label,
+  hint,
+  ...input
+}: ComponentProps<'textarea'> & { label: string; hint?: string }) {
+  const id = useId();
+  return (
+    <div className="mt-4">
+      <label htmlFor={id} className="mb-1 block font-medium">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        dir="auto"
+        className={`${CONTROL} py-2`}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        {...input}
+      />
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1 text-sm text-slate-600">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function Select({
   label,
   children,

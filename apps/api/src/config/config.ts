@@ -42,6 +42,18 @@ const configSchema = addressSchema
     MAIL_FROM: z.union([z.literal(''), z.email()]).default(''),
     /** multi only: the name of the site where organizations sign up. */
     PLATFORM_NAME: z.string().min(1).max(80).default('CodeROG LMS'),
+    /** Uploaded files go into this folder, unless S3_ENDPOINT is set. */
+    STORAGE_PATH: z.string().min(1).default('storage'),
+    /** S3 or anything compatible. Browsers must be able to reach this address too. */
+    S3_ENDPOINT: z.union([z.literal(''), z.url({ protocol: /^https?$/ })]).default(''),
+    S3_BUCKET: z.string().default(''),
+    S3_REGION: z.string().default('auto'),
+    S3_ACCESS_KEY_ID: z.string().default(''),
+    S3_SECRET_ACCESS_KEY: z.string().default(''),
+    /** The largest file someone can upload. */
+    MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(5000).default(100),
+    /** Space for the files of one organization. */
+    TENANT_STORAGE_GB: z.coerce.number().min(0.001).max(1_000_000).default(5),
     /** Folder with the built web interface. Empty means API only. */
     WEB_ROOT: z.string().default(''),
   })
@@ -49,6 +61,15 @@ const configSchema = addressSchema
     path: ['DATABASE_PLATFORM_URL'],
     message: 'Needed when TENANCY_MODE is multi',
   })
+  .refine(
+    (config) =>
+      !config.S3_ENDPOINT ||
+      (config.S3_BUCKET && config.S3_ACCESS_KEY_ID && config.S3_SECRET_ACCESS_KEY),
+    {
+      path: ['S3_BUCKET'],
+      message: 'Set S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with S3_ENDPOINT',
+    },
+  )
   .refine((config) => !config.SMTP_URL || config.MAIL_FROM, {
     path: ['MAIL_FROM'],
     message: 'Set the sender address when SMTP_URL is set',
