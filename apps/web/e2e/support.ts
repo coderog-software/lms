@@ -17,6 +17,13 @@ export async function signIn(page: Page, site: string, name: string, password = 
   await page.locator('main button[type=submit]').click();
 }
 
+/** Waits until it is done. Opening another page sooner could find the person still signed in. */
+export async function signOut(page: Page) {
+  const button = page.getByRole('button', { name: 'Sign out' });
+  await button.click();
+  await expect(button).toHaveCount(0);
+}
+
 export async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map((n) => n.html) }))).toEqual([]);

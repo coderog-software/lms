@@ -4,12 +4,12 @@ import {
   expectNoSidewaysScroll,
   NETWORK,
   signIn,
+  signOut,
   title,
   TUTOR,
   unique,
 } from './support';
 
-const signOut = (page: Page) => page.getByRole('button', { name: 'Sign out' }).click();
 const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true }).click();
 
 async function newCourse(page: Page, name: string) {

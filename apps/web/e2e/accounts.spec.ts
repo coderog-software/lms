@@ -6,6 +6,7 @@ import {
   NETWORK,
   PASSWORD,
   signIn,
+  signOut,
   title,
   TUTOR,
   unique,
@@ -24,7 +25,7 @@ async function addPerson(page: Page, role: string): Promise<string> {
   await page.getByRole('button', { name: 'Add a person' }).click();
   await expect(title(page)).toHaveText('Test Person is added');
   const link = await page.getByLabel('One-time link').inputValue();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
 
   await page.goto(link);
   // The secret does not stay in the address bar.
@@ -61,14 +62,16 @@ test('each person sees only the pages for their role', async ({ page }) => {
     'Settings',
     'My account',
   ]);
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
   await expect(menu).toHaveCount(0);
 
   await signIn(page, NETWORK, 'student');
   await expect(menu).toHaveText(['Timetable', 'Announcements', 'My account']);
   await page.goto(`${NETWORK}/people`);
   await expect(title(page)).toHaveText('Page not found');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
+  // The next person to sign in here starts on their own first page.
+  await expect(page).toHaveURL(`${NETWORK}/`);
 
   // A page behind the sign-in opens after signing in.
   await page.goto(`${NETWORK}/people`);
@@ -99,7 +102,7 @@ test('a new person chooses a password and turns on two-factor login', async ({ p
   await expectAccessible(page);
   await card.getByRole('button', { name: 'I have saved the codes' }).click();
   await expect(card).toContainText('Two-factor login is on.');
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signOut(page);
 
   await signIn(page, NETWORK, username);
   await expect(title(page)).toHaveText('Two-factor login');

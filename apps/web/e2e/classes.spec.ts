@@ -4,12 +4,12 @@ import {
   expectNoSidewaysScroll,
   NETWORK,
   signIn,
+  signOut,
   title,
   TUTOR,
   unique,
 } from './support';
 
-const signOut = (page: Page) => page.getByRole('button', { name: 'Sign out' }).click();
 const menu = (page: Page, name: string) =>
   page.getByRole('navigation').getByRole('link', { name }).click();
 

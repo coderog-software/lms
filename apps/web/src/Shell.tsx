@@ -1,7 +1,7 @@
 import type { Locale } from '@coderog/contracts';
 import { type CSSProperties, type ReactNode, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router';
+import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { readableTextOn } from './color';
 import { LanguagePicker } from './components/LanguagePicker';
 import { buttonStyle, Loading, Page } from './components/ui';
@@ -39,6 +39,12 @@ export function Shell({
   const { t } = useTranslation();
   const { name } = useApp();
   const { session, signOut } = useSession();
+  const navigate = useNavigate();
+  const leave = async () => {
+    // To the first page, so the next person to sign in does not land where this one was.
+    await navigate('/');
+    await signOut();
+  };
   const brand = { '--brand': color, '--brand-text': readableTextOn(color) } as CSSProperties;
 
   return (
@@ -60,7 +66,7 @@ export function Shell({
           <div className="flex flex-wrap items-center gap-3">
             {locales.length > 1 && <LanguagePicker locales={locales} />}
             {session && (
-              <button type="button" className={buttonStyle('plain')} onClick={() => void signOut()}>
+              <button type="button" className={buttonStyle('plain')} onClick={() => void leave()}>
                 {t('signOut')}
               </button>
             )}
