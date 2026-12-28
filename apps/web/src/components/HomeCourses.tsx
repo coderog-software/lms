@@ -1,5 +1,6 @@
 import type {
   ChildList,
+  CourseFeeList,
   MyCourse,
   MyCourseList,
   PublicCourse,
@@ -9,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api';
 import { useAction, useLoad } from '../hooks';
+import { FeePrice } from './FeePrice';
 import { CourseProgress } from './CourseProgress';
 import { MyClasses, NextSessions } from './HomeClasses';
 import { NextTasks } from './Tasks';
@@ -41,6 +43,7 @@ function OpenCourses({ joined }: { joined: string[] }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const { data } = useLoad<PublicCourseList>('/site/courses');
+  const fees = useLoad<CourseFeeList>('/learning/course-fees');
   const join = useAction(async (id: string) => {
     await api('POST', `/learning/courses/${id}/enrollment`);
     await navigate(`/learn/${id}`);
@@ -53,6 +56,9 @@ function OpenCourses({ joined }: { joined: string[] }) {
       <ul className={LIST}>
         {open.map((course) => (
           <PublicCard key={course.id} course={course}>
+            <FeePrice
+              fees={fees.data?.items.filter(({ courseId }) => courseId === course.id) ?? []}
+            />
             <div className="mt-3">
               <Button disabled={join.busy} onClick={() => void join.run(course.id)}>
                 {t('join', { name: course.title })}

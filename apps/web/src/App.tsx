@@ -9,9 +9,13 @@ import { SessionProvider, SiteProvider, useCan, useMember, useSession, useSite }
 import { type PrivatePage, Shell } from './Shell';
 
 /** Visitors never download these. */
-const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' })[] = [
+const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'learner' })[] = [
   { path: '/timetable', label: 'timetable', Screen: lazy(() => import('./pages/Timetable')) },
   { path: '/tasks', label: 'tasks', Screen: lazy(() => import('./pages/Tasks')) },
+  { path: '/fees', label: 'fees', needs: 'learner', Screen: lazy(() => import('./pages/MyFees')) },
+  { path: '/fees/pay', needs: 'learner', Screen: lazy(() => import('./pages/Pay')) },
+  { path: '/fees/payments/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyPayment')) },
+  { path: '/fees/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyInvoice')) },
   {
     path: '/announcements',
     label: 'announcements',
@@ -69,6 +73,62 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' })[]
   { path: '/people/new', needs: 'users.manage', Screen: lazy(() => import('./pages/NewPerson')) },
   { path: '/people/:id', needs: 'users.read', Screen: lazy(() => import('./pages/Person')) },
   {
+    path: '/finance',
+    label: 'finance',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Overview')),
+  },
+  {
+    path: '/finance/invoices',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Invoices')),
+  },
+  {
+    path: '/finance/invoices/:id',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Invoice')),
+  },
+  {
+    path: '/finance/payments',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Payments')),
+  },
+  {
+    path: '/finance/payments/:id',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Payment')),
+  },
+  {
+    path: '/finance/fees',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Fees')),
+  },
+  {
+    path: '/finance/fees/new',
+    needs: 'finance.manage',
+    Screen: lazy(() => import('./pages/finance/NewFee')),
+  },
+  {
+    path: '/finance/coupons',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Coupons')),
+  },
+  {
+    path: '/finance/settings',
+    needs: 'finance.settings',
+    Screen: lazy(() => import('./pages/finance/Settings')),
+  },
+  {
+    path: '/finance/students/:id',
+    needs: 'finance.read',
+    Screen: lazy(() => import('./pages/finance/Student')),
+  },
+  {
+    path: '/finance/students/:id/invoices/new',
+    needs: 'finance.manage',
+    Screen: lazy(() => import('./pages/finance/NewInvoice')),
+  },
+  {
     path: '/roles',
     label: 'roles',
     needs: 'roles.read',
@@ -119,10 +179,12 @@ function Site() {
   const { site } = useSite();
   const { session } = useSession();
   const can = useCan();
-  const staff = isStaff(useMember()?.assignments ?? []);
+  const assignments = useMember()?.assignments ?? [];
+  const staff = isStaff(assignments);
+  const learner = assignments.some(({ preset }) => preset === 'student' || preset === 'parent');
   const pages = PAGES.map(({ needs, label, ...page }) => ({
     ...page,
-    allowed: !needs || (needs === 'staff' ? staff : can(needs)),
+    allowed: !needs || (needs === 'staff' ? staff : needs === 'learner' ? learner : can(needs)),
     // A solo tutor has one branch and never needs to know about it.
     label: page.path === '/branches' && site.type === 'individual_tutor' ? undefined : label,
   }));

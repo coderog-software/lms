@@ -22,6 +22,7 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { superOnly?: boolean })[] = [
   },
   { path: '/organizations/new', Screen: lazy(() => import('./NewOrganization')) },
   { path: '/organizations/:id', Screen: lazy(() => import('./Organization')) },
+  { path: '/plans', label: 'plans', superOnly: true, Screen: lazy(() => import('./Plans')) },
   {
     path: '/admins',
     label: 'admins',

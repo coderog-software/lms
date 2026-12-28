@@ -13,6 +13,7 @@ import {
   Page,
   Totals,
 } from '../components/ui';
+import { SubscriptionCard } from './SubscriptionCard';
 import { useAction, useDateTime, useLoad } from '../hooks';
 
 export default function Organization() {
@@ -58,6 +59,7 @@ export default function Organization() {
           ]}
         />
       </Card>
+      <SubscriptionCard organizationId={id} />
       <Status key={data.status} organization={data} onChange={setData} />
     </Page>
   );

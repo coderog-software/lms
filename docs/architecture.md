@@ -51,6 +51,8 @@ apps/api/src/modules/
 ├── courses/        Courses, lessons, enrollment and progress
 ├── classes/        Classes, weekly timetables, attendance and online meetings
 ├── assessments/    Assignments, question banks, quizzes, marking and grades
+├── finance/        Fees, invoices, coupons, payments, refunds and payment services
+├── plans/          What the plan of an organization allows
 ├── announcements/  News for a class, a branch or everyone
 ├── files/          Where uploaded content is stored
 ├── jobs/           Background work
@@ -89,6 +91,21 @@ as a lesson or a student's work, registers that rule with the `files` module.
 - No job ends an exam. An attempt whose time is over is handed in and marked when someone next looks
   at it, so 10,000 attempts that end together cause no burst of work.
 - Each server keeps the questions of recent quizzes in memory.
+
+## Money
+
+- An amount is a whole number of the smallest unit of its currency. There are no fractions anywhere.
+- `invoices.paid`, `payments.allocated` and `payments.refunded` are sums that only database triggers
+  change. Checks in the database refuse a payment that is used twice or an invoice that is overpaid.
+- Billing looks for invoices that should exist and don't, so it can run at any time and as often as it
+  likes. A unique key stops a second invoice for the same fee, student and month.
+- Only a signed message marks an online payment as received, never the return of the browser. Messages
+  can come late, twice or in the wrong order. Each payment is locked while one is handled, and the
+  number of the payment service counts once.
+- Money that no longer fits, such as for an invoice that was paid in the meantime, is kept as unused
+  money of the student. It is never dropped.
+- Another payment service is one file that implements `PaymentGateway` in `finance/gateways/`: it makes
+  the form for its payment page and reads its messages.
 
 ## Background work
 

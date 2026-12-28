@@ -55,6 +55,8 @@ describe('texts for values from the server', () => {
       'announcements',
       'assessments',
       'files',
+      'finance',
+      'plans',
       'classes',
       'courses',
       'identity',
@@ -62,11 +64,15 @@ describe('texts for values from the server', () => {
       'platform',
     ]
       .map((module) => new URL(`../../api/src/modules/${module}/`, import.meta.url))
-      .flatMap((dir) => readdirSync(dir).map((name) => readFileSync(new URL(name, dir), 'utf8')))
+      .flatMap((dir) =>
+        readdirSync(dir, { recursive: true, encoding: 'utf8' })
+          .filter((name) => name.endsWith('.ts'))
+          .map((name) => readFileSync(new URL(name, dir), 'utf8')),
+      )
       .join('');
     const errors = [
       ...code.matchAll(/ProblemException\(\s*\d{3},\s*'(\w+)'/g),
-      ...code.matchAll(/^\s+\w+: \[\s*'(\w+)',/gm),
+      ...code.matchAll(/^\s+\w+: \[\s*'([a-z_]+)',/gm),
     ].map((match) => match[1]!);
     expect(errors.length).toBeGreaterThan(20);
     expect(errors.filter((error) => !english[`error.${error}`])).toEqual([]);

@@ -7,6 +7,7 @@ import { newPassword, inviteOwner, invitePlatformAdmin, seedDemoPeople } from '.
 import { seedDemoAssessments } from './assessments.js';
 import { seedDemoClasses } from './classes.js';
 import { seedDemoCourses } from './courses.js';
+import { seedDemoFinance } from './finance.js';
 import { createTenant, seedDemo, type NewTenant } from './tenants.js';
 
 const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection as coderog_owner)
@@ -109,6 +110,7 @@ async function main(): Promise<void> {
       await seedDemoCourses(client);
       await seedDemoClasses(client);
       await seedDemoAssessments(client);
+      await seedDemoFinance(client);
       console.log(`Demo organizations are ready: nimali and brightpath
 Sign in as owner, admin, teacher, student and so on (each role's name). Password: ${password}`);
     }

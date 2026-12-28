@@ -5,8 +5,9 @@ countries. One installation can host many organizations (tenants), each with its
 and web address.
 
 > **Status: first usable version.** A tutor can publish courses with lessons, videos and files, enroll
-> students, hold classes on a weekly timetable, take attendance, and set assignments and timed exams.
-> Payments are not built yet. See the [roadmap](#roadmap).
+> students, hold classes on a weekly timetable, take attendance, set assignments and timed exams, and
+> collect fees. Emails about news, certificates and reports are not built yet. See the
+> [roadmap](#roadmap).
 
 ## Try it
 
@@ -49,10 +50,11 @@ docker compose run --rm migrate node dist/cli/main.js platform:invite --name "Yo
 ## Guides
 
 - [Hosting](docs/hosting.md): HTTPS, custom domains, more servers, backups and upgrades
-- [Platform administration](docs/platform.md): sign-up, organizations and administrators
+- [Platform administration](docs/platform.md): sign-up, organizations, plans and administrators
 - [Courses](docs/courses.md): lessons, files, students, parents and who may do what
 - [Classes](docs/classes.md): timetables, time zones, attendance, online meetings and announcements
 - [Assignments, quizzes and exams](docs/assessments.md): questions, time limits, marking and grades
+- [Fees and payments](docs/payments.md): invoices, coupons, bank slips, PayHere and refunds
 - [Accounts and permissions](docs/accounts.md): signing in, roles and who can change whom
 - [Architecture](docs/architecture.md): tenant isolation and module rules
 - [Development](docs/development.md): run, test and change the code
@@ -68,7 +70,7 @@ The API is described at `/api/docs` on a running server.
 4. **Courses, lessons and enrollment: built** (first usable version)
 5. **Classes, timetables and attendance: built**
 6. **Assignments, quizzes and exams: built**
-7. Payments and subscription plans
+7. **Payments and subscription plans: built**
 8. Communication, certificates and reports
 9. Integrations and plugins
 10. Release 1.0

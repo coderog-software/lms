@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api';
 import { CurrencySelect, LanguageSelect, TimeZoneSelect, TypeSelect } from '../components/choices';
+import { PlanCard } from '../components/PlanCard';
 import {
   Card,
   Checkbox,
@@ -32,6 +33,7 @@ export default function Settings() {
         <>
           <Details initial={data} />
           <Logo />
+          <PlanCard />
         </>
       ) : (
         <LoadState error={error} reload={reload} />

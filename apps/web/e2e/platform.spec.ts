@@ -43,9 +43,9 @@ async function signInAsSuperAdmin(page: Page): Promise<void> {
 async function openSignup(page: Page): Promise<void> {
   await page.getByRole('link', { name: 'Settings' }).click();
   const signup = page.getByLabel('Let anyone open a new organization');
-  // The box changes once the server has saved it.
-  if (!(await signup.isChecked())) await signup.click();
-  await expect(signup).toBeChecked();
+  await signup.check();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
 }
 
 async function linkFromMail(email: string): Promise<string> {
@@ -179,10 +179,10 @@ test('every platform screen is accessible and fits, in English and Arabic', asyn
   for (const lang of ['en', 'ar']) {
     await context.addCookies([{ name: 'lang', value: lang, url: PLATFORM }]);
     for (const path of ['/', '/organizations', '/organizations/new', '/admins']) await check(path);
-    for (const path of ['/activity', '/settings', '/account']) await check(path);
+    for (const path of ['/plans', '/activity', '/settings', '/account']) await check(path);
     await page.goto(`${PLATFORM}/organizations?search=brightpath`);
     await page.locator('main li a').click();
-    await expect(page.locator('dl')).toHaveCount(2);
+    await expect(page.locator('dl')).toHaveCount(3);
     await expectAccessible(page);
     await expectNoSidewaysScroll(page);
   }
@@ -206,6 +206,26 @@ test('an administrator adds an organization and another administrator', async ({
   await page.getByLabel('Address of the site').fill(slug);
   await submit.click();
   await expect(title(page)).toHaveText('New Institute is added');
+
+  // Sell it a plan.
+  const plan = unique('Starter');
+  await page.getByRole('link', { name: 'Plans' }).click();
+  await page.getByLabel('Name', { exact: true }).fill(plan);
+  await page.getByLabel('Currency').selectOption('LKR');
+  await page.getByLabel('Price (LKR)').fill('4500');
+  await page.getByLabel('Most people').fill('50');
+  await page.getByRole('button', { name: 'Add a plan' }).click();
+  await expect(page.getByRole('main')).toContainText(plan);
+  await page.goto(`${PLATFORM}/organizations?search=${slug}`);
+  await page.getByRole('link', { name: 'New Institute' }).click();
+  const card = page.getByRole('region', { name: 'Plan', exact: true });
+  await card.getByLabel('Plan', { exact: true }).selectOption({ label: plan });
+  await card.getByLabel('Paid until').fill('2099-12-31');
+  await card.getByLabel('Amount received').fill('4500');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByRole('list')).toContainText('LKR 4,500.00');
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
 
   await page.getByRole('link', { name: 'Administrators' }).click();
   await page.getByLabel('Full name').fill('Second Admin');

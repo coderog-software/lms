@@ -55,7 +55,7 @@ export function Shell({
       >
         {t('skipToContent')}
       </a>
-      <header className="bg-(--brand) text-(--brand-text)">
+      <header className="print:hidden bg-(--brand) text-(--brand-text)">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4">
           <Link to="/" className="flex min-w-0 items-center gap-3">
             {logoUrl && (
@@ -98,7 +98,7 @@ export function Shell({
           </Routes>
         </Suspense>
       </main>
-      <footer className="border-t border-slate-200 px-4 py-6 text-center text-sm text-slate-600">
+      <footer className="print:hidden border-t border-slate-200 px-4 py-6 text-center text-sm text-slate-600">
         {t('poweredBy')}{' '}
         <a href={SOURCE_URL} className="underline">
           {t('sourceCode')}
@@ -111,7 +111,7 @@ export function Shell({
 function Menu({ pages }: { pages: PrivatePage[] }) {
   const { t } = useTranslation();
   return (
-    <nav aria-label={t('menu')} className="border-b border-slate-200 bg-white">
+    <nav aria-label={t('menu')} className="border-b border-slate-200 bg-white print:hidden">
       <ul className="mx-auto flex max-w-5xl flex-wrap gap-x-2 px-2">
         {pages
           .filter(({ label, allowed }) => label && allowed)

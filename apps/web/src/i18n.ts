@@ -47,6 +47,7 @@ export type TextKey = keyof typeof en;
 
 /** Text for a value from the server, such as an error code. Falls back when there is none. */
 export function textFor(group: string, value: string, fallback: TextKey): string {
-  const key = `${group}.${value}` as TextKey;
-  return i18next.t(i18next.exists(key) ? key : fallback);
+  const key = `${group}.${value}`;
+  // One key stands in for all: the compiler gives up on a list this long.
+  return i18next.t((i18next.exists(key) ? key : fallback) as 'save');
 }

@@ -71,7 +71,7 @@ const student = (place: string | null = tenant.units.south) =>
 
 async function course(
   students: Person[] = [],
-  { place = tenant.units.south as string | null, status = 'published' } = {},
+  { place = tenant.units.south, status = 'published' } = {},
 ): Promise<string> {
   return asOwner(tenant, async (client) => {
     const { rows } = await client.query<{ id: string }>(
@@ -136,7 +136,7 @@ const codeOf = (response: { statusCode: number; json: () => { code: string } }) 
 /** Every sum in the database must follow from the single records. */
 async function reconcile(): Promise<void> {
   const wrong = await asOwner(tenant, async (client) => {
-    const { rows } = await client.query(`
+    const { rows } = await client.query<{ what: string; id: string | null }>(`
       SELECT 'invoice' AS what, i.id FROM invoices i
       WHERE i.paid <> (SELECT coalesce(sum(a.amount), 0) FROM payment_allocations a WHERE a.invoice_id = i.id)
          OR i.total <> i.subtotal - i.discount + i.tax OR i.paid + i.credited > i.total

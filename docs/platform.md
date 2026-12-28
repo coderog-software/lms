@@ -21,6 +21,8 @@ ask another super admin, so it helps to have two.
 | Add, suspend and reopen organizations    | Yes            | Yes         |
 | Manage administrators                    | No             | Yes         |
 | Open or close sign-up                    | No             | Yes         |
+| See plans and what was paid              | Yes            | Yes         |
+| Change plans and give them               | No             | Yes         |
 | Read the platform's activity log         | No             | Yes         |
 
 These accounts are separate from the accounts of organizations. They always need two-factor login,
@@ -34,6 +36,20 @@ Sign-up is closed at first. A super admin opens it under **Settings**. It needs
 new organization is at `<address>.BASE_DOMAIN`, so point `*.BASE_DOMAIN` at the server.
 
 `PLATFORM_NAME` in `.env` changes the name of the platform's site.
+
+## Plans
+
+A plan sets a price, the most people, the most space for files, and whether assignments, fees and
+online payments are included. Without plans, nothing is limited.
+
+1. Add your plans under **Plans**.
+2. Under **Settings**, choose the plan of new organizations and how many days they are free.
+3. When an organization has paid you, open it, go to **Change or renew**, and enter the new date and
+   the amount. The platform doesn't collect this money by itself.
+
+After the last paid day an organization has some more days, 14 at first. Its owner sees a warning. After
+that nothing new can be added until you renew it. The same happens when a limit is reached. Nothing is
+closed or deleted in either case: students go on with their lessons and exams, and can still pay.
 
 ## Suspending
 
