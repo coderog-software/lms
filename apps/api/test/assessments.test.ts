@@ -912,6 +912,45 @@ describe('quizzes', () => {
     }
   });
 
+  it('keeps an answer exactly as it was given, also when it looks like a number', async () => {
+    const texts = ['42', '007', 'true', 'null', '1e999', '"Paris"', '[1]'];
+    // Ids like these come up by chance.
+    const options = ['0e184274', '629e1048', '12345678'].map((id) => ({
+      id,
+      text: id,
+      correct: id === '629e1048',
+    }));
+    const quiz = await add('quiz', courseId, {}, [
+      { ...SINGLE, options },
+      ...texts.map((text): QuestionInput => ({ ...SHORT, text, accepted: [text] })),
+    ]);
+    const ids = quiz.questions.map(({ id }) => id);
+    const given = ['629e1048', ...texts];
+    const attempt = await start(student, quiz.id);
+    await ok(
+      save(
+        student,
+        attempt.id,
+        ids.map((id, index) => [id, given[index]]),
+      ),
+    );
+    const answersOf = async () =>
+      (await mine(student, attempt.id)).questions.map(({ answer }) => answer);
+    expect(await answersOf()).toEqual(given);
+
+    const { points, maxPoints } = await ok<Submission>(handIn(student, attempt.id));
+    expect(points).toBe(maxPoints);
+    // A correction marks what was saved once more.
+    await ok(
+      owner.call('PUT', `/questions/${ids[1]}`, {
+        ...SHORT,
+        text: '42',
+        accepted: ['42', 'forty-two'],
+      }),
+    );
+    expect(await mine(student, attempt.id)).toMatchObject({ points });
+  });
+
   it('marks answers correctly that arrive while a question is being corrected', async () => {
     const quiz = await add('quiz', courseId);
     const [question] = quiz.questions;

@@ -17,7 +17,6 @@ import {
   customType,
   date,
   integer,
-  jsonb,
   numeric,
   pgTable,
   smallint,
@@ -28,6 +27,14 @@ import {
 } from 'drizzle-orm/pg-core';
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' });
+/**
+ * The driver decodes JSON already. Drizzle's own type then decodes text a second time, which turns
+ * the answer "42" into a number.
+ */
+const jsonb = <T>(name: string) =>
+  customType<{ data: T }>({ dataType: () => 'jsonb', toDriver: (value) => JSON.stringify(value) })(
+    name,
+  );
 const instant = (name: string) => timestamp(name, { withTimezone: true });
 
 /**
@@ -154,7 +161,7 @@ export const auditLogs = pgTable('audit_logs', {
   actorName: text('actor_name'),
   targetId: uuid('target_id'),
   targetName: text('target_name'),
-  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  details: jsonb<Record<string, unknown>>('details').notNull().default({}),
   ipAddress: text('ip_address'),
   requestId: text('request_id'),
   createdAt: instant('created_at').notNull().defaultNow(),
@@ -396,13 +403,11 @@ export const questions = pgTable('questions', {
   text: text('text').notNull(),
   points: points('points').notNull(),
   explanation: text('explanation').notNull().default(''),
-  content: jsonb('content')
-    .$type<{
-      options?: { id: string; text: string; correct: boolean }[];
-      correct?: boolean;
-      accepted?: string[];
-    }>()
-    .notNull(),
+  content: jsonb<{
+    options?: { id: string; text: string; correct: boolean }[];
+    correct?: boolean;
+    accepted?: string[];
+  }>('content').notNull(),
 });
 
 export const submissions = pgTable('submissions', {
@@ -428,7 +433,7 @@ export const answers = pgTable('answers', {
   tenantId: uuid('tenant_id').notNull(),
   submissionId: uuid('submission_id').notNull(),
   questionId: uuid('question_id').notNull(),
-  value: jsonb('value').$type<AnswerValue>(),
+  value: jsonb<AnswerValue>('value'),
   givenAt: bigint('given_at', { mode: 'number' }).notNull(),
   points: points('points'),
   feedback: text('feedback').notNull().default(''),
@@ -456,7 +461,7 @@ export const gatewayAccounts = pgTable('gateway_accounts', {
   tenantId: uuid('tenant_id').notNull(),
   gateway: text('gateway').notNull(),
   enabled: boolean('enabled').notNull(),
-  settings: jsonb('settings').$type<Record<string, unknown>>().notNull(),
+  settings: jsonb<Record<string, unknown>>('settings').notNull(),
   secret: bytea('secret'),
 });
 
@@ -673,7 +678,7 @@ export const platformSignups = pgTable('platform_signups', {
   id: uuid('id')
     .primaryKey()
     .default(sql`uuidv7()`),
-  request: jsonb('request').$type<NewOrganization>().notNull(),
+  request: jsonb<NewOrganization>('request').notNull(),
   tokenHash: bytea('token_hash'),
   expiresAt: instant('expires_at').notNull(),
 });
@@ -687,7 +692,7 @@ export const platformAuditLogs = pgTable('platform_audit_logs', {
   actorName: text('actor_name'),
   targetId: uuid('target_id'),
   targetName: text('target_name'),
-  details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
+  details: jsonb<Record<string, unknown>>('details').notNull().default({}),
   ipAddress: text('ip_address'),
   requestId: text('request_id'),
   createdAt: instant('created_at').notNull().defaultNow(),
@@ -735,7 +740,7 @@ export const messageChannels = pgTable('message_channels', {
   channel: channel(),
   provider: text('provider').notNull(),
   enabled: boolean('enabled').notNull().default(false),
-  settings: jsonb('settings').$type<Record<string, unknown>>().notNull(),
+  settings: jsonb<Record<string, unknown>>('settings').notNull(),
   secret: bytea('secret'),
 });
 
@@ -780,7 +785,7 @@ export const messages = pgTable('messages', {
 
 export const reportSettings = pgTable('report_settings', {
   tenantId: uuid('tenant_id').primaryKey(),
-  grades: jsonb('grades').$type<GradeStep[]>().notNull(),
+  grades: jsonb<GradeStep[]>('grades').notNull(),
   certificateTitle: text('certificate_title').notNull().default(''),
   certificateText: text('certificate_text').notNull().default(''),
   signerName: text('signer_name').notNull().default(''),
@@ -818,7 +823,7 @@ export const reportCards = pgTable('report_cards', {
   termId: uuid('term_id').notNull(),
   studentId: uuid('student_id').notNull(),
   run: integer('run').notNull(),
-  content: jsonb('content').$type<ReportContent>().notNull(),
+  content: jsonb<ReportContent>('content').notNull(),
 });
 
 export const certificates = pgTable('certificates', {
