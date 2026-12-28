@@ -34,6 +34,8 @@ jobs:
     env:
       TENANCY_MODE: multi
       CADDYFILE: http.Caddyfile
+      # These tests use plain HTTP, and something on GitHub's machines can hold port 443.
+      HTTPS_PORT_PUBLIC: '8443'
       PUBLIC_URL: http://localhost
       DEMO_PASSWORD: correct horse battery
       COMPOSE_FILE: compose.yaml:compose.https.yaml:compose.scale.yaml
