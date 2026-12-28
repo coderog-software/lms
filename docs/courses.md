@@ -42,7 +42,8 @@ branch's staff see and enroll only their own students.
 ## Parents
 
 On a student's page, under **People**, connect the parent's account. The parent then sees the
-student's courses and progress, but not the lessons.
+student's courses and progress, but not the lessons. More is in
+[Report cards, certificates and reports](reports.md).
 
 ## Files
 

@@ -94,3 +94,13 @@ export function usePoints(): (points: number, max?: number) => string {
       ? t('pointsCount', { points: format.format(points) })
       : t('pointsOf', { points: format.format(points), max: format.format(max) });
 }
+
+/** A number from 0 to 100, such as `72.5%`. Nothing to count: a dash. */
+export function usePercentage(): (value: number | null) => string {
+  const { i18n } = useTranslation();
+  const format = new Intl.NumberFormat(i18n.language, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  });
+  return (value) => (value === null ? '–' : format.format(value / 100));
+}

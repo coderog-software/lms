@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { ExportPeriod } from '../../components/Export';
 import { InvoiceList } from '../../components/InvoiceList';
-import { Filters, FinanceMenu } from '../../components/money';
-import { Button, Field, Page } from '../../components/ui';
+import { FinanceMenu } from '../../components/money';
+import { Button, Field, Filters, Page } from '../../components/ui';
 
 const SHOW = ['all', 'open', 'overdue', 'paid', 'void'] as const;
 
@@ -43,6 +44,7 @@ export default function Invoices() {
         onChange={(value) => change({ show: value })}
       />
       <InvoiceList query={`show=${show}&search=${encodeURIComponent(search)}`} withStudent />
+      <ExportPeriod label={t('exportFile')} path="/exports/invoices?" />
     </Page>
   );
 }

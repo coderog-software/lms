@@ -12,6 +12,14 @@ import { type PrivatePage, Shell } from './Shell';
 const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'learner' })[] = [
   { path: '/timetable', label: 'timetable', Screen: lazy(() => import('./pages/Timetable')) },
   { path: '/tasks', label: 'tasks', Screen: lazy(() => import('./pages/Tasks')) },
+  {
+    path: '/progress',
+    label: 'progress',
+    needs: 'learner',
+    Screen: lazy(() => import('./pages/Progress')),
+  },
+  { path: '/children/:id', needs: 'learner', Screen: lazy(() => import('./pages/Child')) },
+  { path: '/report-cards/:id', needs: 'learner', Screen: lazy(() => import('./pages/ReportCard')) },
   { path: '/fees', label: 'fees', needs: 'learner', Screen: lazy(() => import('./pages/MyFees')) },
   { path: '/fees/pay', needs: 'learner', Screen: lazy(() => import('./pages/Pay')) },
   { path: '/fees/payments/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyPayment')) },
@@ -52,6 +60,7 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
     Screen: lazy(() => import('./pages/QuestionBank')),
   },
   { path: '/courses/:id/grades', needs: 'staff', Screen: lazy(() => import('./pages/Grades')) },
+  { path: '/comments', needs: 'staff', Screen: lazy(() => import('./pages/Comments')) },
   { path: '/assessments/:id', needs: 'staff', Screen: lazy(() => import('./pages/Assessment')) },
   {
     path: '/assessments/:id/results',
@@ -129,6 +138,48 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
     Screen: lazy(() => import('./pages/finance/NewInvoice')),
   },
   {
+    path: '/reports',
+    label: 'reports',
+    needs: 'reports.read',
+    Screen: lazy(() => import('./pages/reports/Overview')),
+  },
+  {
+    path: '/reports/terms',
+    needs: 'reports.manage',
+    Screen: lazy(() => import('./pages/reports/Terms')),
+  },
+  {
+    path: '/reports/terms/:id',
+    needs: 'reports.manage',
+    Screen: lazy(() => import('./pages/reports/Term')),
+  },
+  {
+    path: '/reports/terms/:id/students/:studentId',
+    needs: 'reports.manage',
+    Screen: lazy(() => import('./pages/reports/TermStudent')),
+  },
+  {
+    path: '/reports/settings',
+    needs: 'reports.manage',
+    Screen: lazy(() => import('./pages/reports/Settings')),
+  },
+  {
+    path: '/messages',
+    label: 'messages',
+    needs: 'messages.manage',
+    Screen: lazy(() => import('./pages/messages/Sent')),
+  },
+  {
+    path: '/messages/texts',
+    needs: 'messages.manage',
+    Screen: lazy(() => import('./pages/messages/Texts')),
+  },
+  {
+    path: '/messages/settings',
+    needs: 'messages.manage',
+    Screen: lazy(() => import('./pages/messages/Settings')),
+  },
+  {
     path: '/roles',
     label: 'roles',
     needs: 'roles.read',
@@ -162,6 +213,11 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
   },
   { path: '/account', label: 'account', Screen: lazy(() => import('./pages/Account')) },
 ];
+
+const Certificate = lazy(() => import('./pages/Certificate'));
+const CheckCertificate = lazy(async () => ({
+  default: (await import('./pages/Certificate')).CheckCertificate,
+}));
 
 export function App({ site }: { site: Site }) {
   return (
@@ -203,6 +259,8 @@ function Site() {
       />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/set-password" element={<SetPassword />} />
+      <Route path="/certificates" element={<CheckCertificate />} />
+      <Route path="/certificates/:code" element={<Certificate />} />
     </Shell>
   );
 }

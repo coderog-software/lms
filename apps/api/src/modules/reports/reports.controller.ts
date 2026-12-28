@@ -16,6 +16,7 @@ import {
   certificateListSchema,
   certificateQuerySchema,
   certificateSchema,
+  coursePlacesSchema,
   courseReportQuerySchema,
   courseReportSchema,
   newCertificatesSchema,
@@ -37,6 +38,7 @@ import {
   type Certificate,
   type CertificateList,
   type CertificateQuery,
+  type CoursePlaces,
   type CourseReport,
   type CourseReportQuery,
   type NewCertificates,
@@ -83,6 +85,15 @@ export class ReportsController {
     @ValidQuery(analyticsQuerySchema) query: AnalyticsQuery,
   ): Promise<Analytics> {
     return this.analytics.read(auth, query);
+  }
+
+  @Get('report-places')
+  @RequirePermission('reports.read')
+  @ApiOperation({ summary: 'Places whose reports I may see' })
+  @ApiResult(coursePlacesSchema)
+  @ApiProblems(401, 403)
+  places(@CurrentAuth() auth: Auth): Promise<CoursePlaces> {
+    return this.analytics.places(auth);
   }
 
   @Get('report-settings')

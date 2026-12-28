@@ -1,8 +1,8 @@
 import type { Payment } from '@coderog/contracts';
 import { useTranslation } from 'react-i18next';
 import { useMore } from '../hooks';
-import { LIST, MoneyRow, PaymentBadge, useDay, useMoney } from './money';
-import { LoadState, More } from './ui';
+import { MoneyRow, PaymentBadge, useDay, useMoney } from './money';
+import { LIST, LoadState, More } from './ui';
 
 /** Payments for the office. */
 export function PaymentList({ query, withStudent }: { query: string; withStudent: boolean }) {

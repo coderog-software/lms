@@ -33,9 +33,10 @@ new link if every owner is locked out.
 
 ## Email
 
-Set `SMTP_URL` and `MAIL_FROM` in `.env` to send invitations and password resets. Without them, staff
+Set `SMTP_URL` and `MAIL_FROM` in `.env` to send invitations, password resets and [news](messages.md). Without them, staff
 create one-time links on a person's page and hand them over. The `worker` container sends the email;
-`docker compose logs worker` shows problems.
+`docker compose logs worker` shows problems. It does four things at a time; set `WORKER_CONCURRENCY`
+for more when thousands of messages take too long. Organizations set up SMS and WhatsApp themselves.
 
 ## Online classes
 

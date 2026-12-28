@@ -1,9 +1,10 @@
 import type { DeviceList, RecoveryCodes, TwoFactorSetup } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { encode } from 'uqr';
 import { api } from '../api';
+import { ContactCard } from '../components/ContactCard';
 import { NewPassword } from '../components/NewPassword';
+import { QrCode } from '../components/QrCode';
 import {
   Button,
   Card,
@@ -32,6 +33,7 @@ export default function Account() {
       <TwoFactor />
       {!session?.twoFactorSetupRequired && (
         <>
+          {!platform && <ContactCard path="/me/contact" />}
           <ChangePassword />
           {!platform && <Devices />}
         </>
@@ -161,23 +163,6 @@ function PasswordField({ value, onChange }: { value: string; onChange: (value: s
       onChange={(event) => onChange(event.target.value)}
       required
     />
-  );
-}
-
-function QrCode({ text, label }: { text: string; label: string }) {
-  const { data, size } = encode(text, { border: 4 });
-  const path = data
-    .flatMap((row, y) => row.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : '')))
-    .join('');
-  return (
-    <svg
-      role="img"
-      aria-label={label}
-      viewBox={`0 0 ${size} ${size}`}
-      className="mt-3 size-56 bg-white"
-    >
-      <path d={path} fill="#000" shapeRendering="crispEdges" />
-    </svg>
   );
 }
 

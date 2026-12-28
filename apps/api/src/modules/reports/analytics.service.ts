@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type Analytics,
   type AnalyticsQuery,
+  type CoursePlaces,
   LOW_ATTENDANCE,
   LOW_RESULT,
 } from '@coderog/contracts';
@@ -20,6 +21,7 @@ import {
 } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
+import { reaches } from '../courses/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { below, both } from './places.js';
@@ -37,6 +39,17 @@ export class AnalyticsService {
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
   ) {}
+
+  /** Where I may look, for the choice above the reports. */
+  async places(auth: Auth): Promise<CoursePlaces> {
+    const units = await this.db.run((tx) => this.organization.units(tx));
+    return {
+      wholeOrganization: reaches(auth, 'reports.read', null),
+      orgUnits: units
+        .filter((unit) => reaches(auth, 'reports.read', unit.id))
+        .map(({ id, name }) => ({ id, name })),
+    };
+  }
 
   async read(auth: Auth, { from, to, orgUnitId }: AnalyticsQuery): Promise<Analytics> {
     return this.db.run(async (tx) => {

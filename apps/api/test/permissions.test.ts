@@ -160,6 +160,7 @@ const MATRIX: [
   ['see the words of messages', 'GET', '/message-templates?locale=en', OWNER_ADMIN],
   ['change the words of a message', 'PUT', '/message-templates/invoice/en', OWNER_ADMIN, {}],
   ['reset the words of a message', 'DELETE', '/message-templates/invoice/en', OWNER_ADMIN],
+  ['see whose reports there are', 'GET', '/report-places', REPORTERS],
   ['see the analytics', 'GET', `/analytics?${PERIOD}`, REPORTERS],
   ['see the grades of the organization', 'GET', '/report-settings', REPORTERS],
   ['change the grades of the organization', 'PUT', '/report-settings', REPORTERS, {}],

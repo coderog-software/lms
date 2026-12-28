@@ -6,6 +6,7 @@ import { api } from '../api';
 import { Announcements } from '../components/Announcements';
 import { AddAssessment, AssessmentList } from '../components/AssessmentList';
 import { ClassFields, type ClassInput, TimeFields } from '../components/ClassFields';
+import { ExportPeriod } from '../components/Export';
 import { PersonList } from '../components/PersonList';
 import { Sessions } from '../components/Sessions';
 import {
@@ -65,12 +66,18 @@ export default function Class() {
         <Card title={t('tasks')}>
           <AssessmentList query={`classId=${id}`} empty={t('noTasks')} />
           {group.status === 'active' && <AddAssessment courseId={group.courseId} classId={id} />}
-          <div className="mt-4">
+          <div className="mt-4 flex flex-wrap gap-3">
             <Link
               to={`/courses/${group.courseId}/grades?class=${id}`}
               className={buttonStyle('plain')}
             >
               {t('grades')}
+            </Link>
+            <Link
+              to={`/comments?course=${group.courseId}&class=${id}`}
+              className={buttonStyle('plain')}
+            >
+              {t('reportComments')}
             </Link>
           </div>
         </Card>
@@ -224,6 +231,12 @@ function Students({ group }: { group: ClassDetail }) {
         <LoadState error={error} reload={reload} />
       )}
       <More list={list} />
+      {group.can.run && (
+        <ExportPeriod
+          label={t('exportAttendance')}
+          path={`/exports/attendance?classId=${group.id}&`}
+        />
+      )}
     </Card>
   );
 }

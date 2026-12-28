@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { api } from '../api';
 import { AssignmentName } from '../components/AssignmentName';
+import { ContactCard } from '../components/ContactCard';
 import { firstChoice, RolePicker, toAssignment, type RoleChoice } from '../components/RolePicker';
 import { Guardians, PersonalDetails } from '../components/PersonProfile';
 import {
@@ -59,6 +60,7 @@ export default function Person() {
         <>
           <EditDetails user={user} onChange={setData} />
           <PersonalDetails user={user} />
+          <ContactCard path={`/users/${user.id}/contact`} ofOther />
           {user.assignments.some(({ preset }) => preset === 'student') && (
             <Guardians userId={user.id} />
           )}

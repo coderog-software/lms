@@ -7,7 +7,6 @@ import { api } from '../../api';
 import {
   AmountField,
   FinanceMenu,
-  LIST,
   PercentField,
   percentText,
   readAmount,
@@ -21,6 +20,7 @@ import {
   Checkbox,
   Field,
   Form,
+  LIST,
   LoadState,
   More,
   Page,

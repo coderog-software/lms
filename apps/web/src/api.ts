@@ -40,12 +40,29 @@ export async function api<T = void>(
   } catch {
     throw new ApiError('offline');
   }
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => null)) as Problem | null;
-    const code = problem?.code ?? 'unknown';
-    if (code === 'not_signed_in') window.dispatchEvent(new Event(SIGNED_OUT));
-    throw new ApiError(code, problem?.retryAfterSeconds);
-  }
+  if (!response.ok) await refuse(response);
   const text = await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+async function refuse(response: Response): Promise<never> {
+  const problem = (await response.json().catch(() => null)) as Problem | null;
+  const code = problem?.code ?? 'unknown';
+  if (code === 'not_signed_in') window.dispatchEvent(new Event(SIGNED_OUT));
+  throw new ApiError(code, problem?.retryAfterSeconds);
+}
+
+/** Saves a file from the API. A plain link would show its errors as raw text. */
+export async function download(path: string): Promise<void> {
+  const response = await fetch(`/api/v1${prefix}${path}`).catch(() => {
+    throw new ApiError('offline');
+  });
+  if (!response.ok) await refuse(response);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  const name = /filename="([^"]+)"/.exec(response.headers.get('content-disposition') ?? '');
+  link.download = name?.[1] ?? 'export.csv';
+  link.click();
+  // Some browsers start to read it only after this.
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }

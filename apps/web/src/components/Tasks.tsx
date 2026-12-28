@@ -55,17 +55,18 @@ export function TaskDates({ task }: { task: Pick<Task, 'state' | 'opensAt' | 'du
 }
 
 /** The most urgent ones, on the first page. Shows nothing when there are none. */
-export function NextTasks({ child }: { child?: string }) {
+export function NextTasks({ child, ownPage = false }: { child?: string; ownPage?: boolean }) {
   const { t } = useTranslation();
   const { data } = useLoad<TaskList>(
     child ? `/learning/children/${child}/assessments` : '/learning/assessments',
   );
-  const items = data?.items.slice(0, 5) ?? [];
+  const items = data?.items.slice(0, ownPage ? 20 : 5) ?? [];
   if (items.length === 0) return null;
-  const Heading = child ? 'h4' : 'h2';
+  const small = child && !ownPage;
+  const Heading = small ? 'h4' : 'h2';
   return (
     <section className="mt-6 max-w-2xl">
-      <Heading className={child ? 'font-semibold' : 'text-lg font-semibold'}>{t('tasks')}</Heading>
+      <Heading className={small ? 'font-semibold' : 'text-lg font-semibold'}>{t('tasks')}</Heading>
       <Tasks items={items} link={!child} />
       {!child && (
         <Link to="/tasks" className="mt-2 inline-block py-2 underline">

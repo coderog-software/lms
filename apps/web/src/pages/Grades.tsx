@@ -1,6 +1,7 @@
 import type { Gradebook } from '@coderog/contracts';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
+import { ExportButton } from '../components/Export';
 import { buttonStyle, LoadState, More, Page } from '../components/ui';
 import { useMore } from '../hooks';
 
@@ -78,6 +79,12 @@ export default function Grades() {
         </div>
       )}
       <More list={list} />
+      {data.assessments.length > 0 && data.items.length > 0 && (
+        <ExportButton
+          label={t('exportFile')}
+          path={`/exports/grades?courseId=${id}${classId ? `&classId=${classId}` : ''}`}
+        />
+      )}
     </Page>
   );
 }

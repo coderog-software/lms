@@ -54,6 +54,12 @@ PayHere reports each payment to your server, so the server needs an address on t
 On `localhost` the payment page opens, but the report never arrives. Close the test mode before you go
 live, because test payments mark invoices as paid.
 
+## Reminders and bookkeeping
+
+Students and parents get a message for each new invoice, before and after its last day, and when a payment
+arrives. See [Messages](messages.md). **Invoices** and **Payments** can be saved as spreadsheets for a
+period of up to a year.
+
 ## Refunds and mistakes
 
 - **Refund:** give the money back first, in cash, from your bank or on PayHere's site. Then open the
@@ -78,5 +84,4 @@ A role that is limited to a branch reaches the money of that branch only.
 
 ## Not here yet
 
-Reminders by email and financial reports come with phase 8. PayHere doesn't charge a card again each
-month by itself: students pay each invoice.
+PayHere doesn't charge a card again each month by itself: students pay each invoice.

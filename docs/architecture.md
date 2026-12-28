@@ -52,6 +52,8 @@ apps/api/src/modules/
 ├── classes/        Classes, weekly timetables, attendance and online meetings
 ├── assessments/    Assignments, question banks, quizzes, marking and grades
 ├── finance/        Fees, invoices, coupons, payments, refunds and payment services
+├── messages/       News by email, SMS and WhatsApp
+├── reports/        Report cards, certificates and analytics
 ├── plans/          What the plan of an organization allows
 ├── announcements/  News for a class, a branch or everyone
 ├── files/          Where uploaded content is stored
@@ -107,12 +109,32 @@ as a lesson or a student's work, registers that rule with the `files` module.
 - Another payment service is one file that implements `PaymentGateway` in `finance/gateways/`: it makes
   the form for its payment page and reads its messages.
 
+## Messages
+
+- A module that has news calls `Messages.notify()` with ids, in the transaction of the change. It also
+  registers a function that turns these ids into people and values. That runs later in the worker, so
+  news that was deleted in the meantime is not sent.
+- `messages` has one row for each person, channel and thing that happened, with a unique key, so a job
+  that runs twice sends nothing twice.
+- A row is marked as being sent before the service is called. If the worker stops then, or the service
+  gives no clear answer, the message counts as failed and a person decides.
+- Another service is one function in `messages/channels/`.
+
+## Reports
+
+- A published report card is a copy in the database. The worker makes them in groups of 100, and all
+  appear together.
+- Analytics are single queries that the database adds up. They are never read row by row.
+
 ## Background work
 
 Slow work, such as email, goes through `JobQueue.add()` in the same transaction as the change that
 causes it. The worker runs it as the right tenant and tries again after a failure, up to five times.
 Payloads hold ids, never personal details or secrets. A job can run twice if a worker stops halfway,
 so handlers must allow that.
+
+Each worker runs several jobs at a time. Jobs that can wait, such as messages, give way to jobs that a
+person waits for.
 
 ## Adding a tenant table
 

@@ -7,11 +7,11 @@ import {
 } from '@coderog/contracts';
 import { type ReactNode, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink } from 'react-router';
+import { Link } from 'react-router';
 import { ApiError } from '../api';
 import type { TextKey } from '../i18n';
 import { useCan } from '../session';
-import { Field } from './ui';
+import { Field, SectionMenu } from './ui';
 
 /** An amount as people in the reader's language write it. */
 export function useMoney(): (amount: number, currency: string) => string {
@@ -181,52 +181,12 @@ export function FinanceMenu() {
   const { t } = useTranslation();
   const can = useCan();
   return (
-    <nav aria-label={t('finance')} className="mt-3 print:hidden">
-      <ul className="flex flex-wrap gap-x-4">
-        {SECTIONS.filter(({ settings }) => !settings || can('finance.settings')).map(
-          ({ to, label }) => (
-            <li key={to}>
-              <NavLink
-                to={to}
-                end
-                className="inline-flex min-h-11 items-center underline aria-[current=page]:font-semibold aria-[current=page]:no-underline"
-              >
-                {t(label)}
-              </NavLink>
-            </li>
-          ),
-        )}
-      </ul>
-    </nav>
-  );
-}
-
-/** Buttons that filter a list. */
-export function Filters<T extends string>({
-  label,
-  items,
-  value,
-  onChange,
-}: {
-  label: string;
-  items: [T, string][];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="mt-4 flex flex-wrap gap-2">
-      {items.map(([key, text]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={key === value}
-          onClick={() => onChange(key)}
-          className="min-h-11 rounded border border-slate-500 bg-white px-3 hover:bg-slate-100 aria-pressed:border-slate-700 aria-pressed:bg-slate-700 aria-pressed:text-white"
-        >
-          {text}
-        </button>
-      ))}
-    </div>
+    <SectionMenu
+      label={t('finance')}
+      items={SECTIONS.filter(({ settings }) => !settings || can('finance.settings')).map(
+        ({ to, label }) => [to, t(label)],
+      )}
+    />
   );
 }
 
@@ -258,5 +218,3 @@ export function MoneyRow({
     </li>
   );
 }
-
-export const LIST = 'mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white';

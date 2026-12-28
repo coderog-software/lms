@@ -6,7 +6,6 @@ import { CurrencySelect } from '../../components/choices';
 import {
   AmountField,
   FinanceMenu,
-  LIST,
   PercentField,
   readAmount,
   readPercent,
@@ -20,6 +19,7 @@ import {
   ErrorMessage,
   Field,
   Form,
+  LIST,
   LoadState,
   More,
   Page,

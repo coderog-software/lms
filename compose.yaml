@@ -87,7 +87,8 @@ services:
     volumes: *files
     environment:
       <<: *app-environment
-      DATABASE_POOL_SIZE: '2'
+      DATABASE_POOL_SIZE: '6'
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
     healthcheck: { disable: true }
     depends_on:
       migrate: { condition: service_completed_successfully }

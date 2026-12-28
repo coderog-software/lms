@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
 import { AddAssessment, AssessmentList } from '../components/AssessmentList';
+import { CourseCertificates } from '../components/CourseCertificates';
 import { ClassList } from '../components/ClassList';
 import { CourseFields, CoursePlace } from '../components/CourseFields';
 import { CourseOutline } from '../components/CourseOutline';
@@ -62,12 +63,16 @@ export default function Course() {
             <Link to={`/courses/${id}/grades`} className={buttonStyle('plain')}>
               {t('grades')}
             </Link>
+            <Link to={`/comments?course=${id}`} className={buttonStyle('plain')}>
+              {t('reportComments')}
+            </Link>
           </div>
         </Card>
       )}
       <Classes course={course} />
       <Students course={course} />
       <Teachers course={course} reload={reload} />
+      {course.can.edit && <CourseCertificates courseId={id} />}
       {course.can.edit && <Settings course={course} onChange={setData} />}
     </Page>
   );

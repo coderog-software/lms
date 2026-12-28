@@ -8,7 +8,7 @@ import { Sessions } from './Sessions';
 const DAY = 86_400_000;
 
 /** The next lessons of this week. Shows nothing when there are none. */
-export function NextSessions({ child }: { child?: string }) {
+export function NextSessions({ child, ownPage = false }: { child?: string; ownPage?: boolean }) {
   const { t } = useTranslation();
   const [now] = useState(Date.now);
   const { data } = useLoad<Timetable>(
@@ -17,15 +17,17 @@ export function NextSessions({ child }: { child?: string }) {
     }`,
   );
   if (!data || data.items.length === 0) return null;
-  const Heading = child ? 'h4' : 'h2';
+  // On the first page, a child has a heading of their own above this one.
+  const small = child && !ownPage;
+  const Heading = small ? 'h4' : 'h2';
   return (
     <section className="mt-6 max-w-2xl">
-      <Heading className={child ? 'font-semibold' : 'text-lg font-semibold'}>
+      <Heading className={small ? 'font-semibold' : 'text-lg font-semibold'}>
         {t('nextSessions')}
       </Heading>
       <Sessions
-        items={data.items.slice(0, child ? 2 : 4)}
-        day={child ? 'h4' : 'h3'}
+        items={data.items.slice(0, small ? 2 : 4)}
+        day={small ? 'h4' : 'h3'}
         canJoin={!child}
       />
       <Link

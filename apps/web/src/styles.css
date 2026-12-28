@@ -76,3 +76,19 @@ progress {
     padding: 0.25rem 0.75rem;
   }
 }
+
+/* A certificate goes on one wide page, with the colours of its border. */
+@page certificate {
+  size: landscape;
+  margin: 12mm;
+}
+.certificate {
+  page: certificate;
+  break-inside: avoid;
+  print-color-adjust: exact;
+}
+@media print {
+  :has(> .certificate) > h1 {
+    display: none;
+  }
+}

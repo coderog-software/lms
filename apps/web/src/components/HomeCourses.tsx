@@ -86,7 +86,9 @@ export function Children() {
         data.items.map((child) => (
           <section key={child.id} className="mt-4">
             <h3 className="font-semibold">
-              <bdi>{child.displayName}</bdi>
+              <Link to={`/children/${child.id}`} className="inline-block py-1 underline">
+                <bdi>{child.displayName}</bdi>
+              </Link>
             </h3>
             {child.courses.length === 0 && <p className="mt-2">{t('noCourses')}</p>}
             <CourseCards courses={child.courses} />
@@ -100,7 +102,7 @@ export function Children() {
   );
 }
 
-function CourseCards({ courses, link = false }: { courses: MyCourse[]; link?: boolean }) {
+export function CourseCards({ courses, link = false }: { courses: MyCourse[]; link?: boolean }) {
   if (courses.length === 0) return null;
   return (
     <ul className={LIST}>

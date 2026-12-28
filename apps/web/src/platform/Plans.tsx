@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../api';
 import { CurrencySelect } from '../components/choices';
-import { AmountField, LIST, readAmount, useMoney } from '../components/money';
+import { AmountField, readAmount, useMoney } from '../components/money';
 import {
   Button,
   Card,
@@ -12,6 +12,7 @@ import {
   ErrorMessage,
   Field,
   Form,
+  LIST,
   LoadState,
   Page,
   Select,

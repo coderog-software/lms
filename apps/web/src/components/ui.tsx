@@ -9,6 +9,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { NavLink } from 'react-router';
 import type { ApiError } from '../api';
 import { textFor } from '../i18n';
 import type { useMore } from '../hooks';
@@ -348,5 +349,57 @@ export function More({
       )}
       <ErrorMessage error={list.more.error} />
     </>
+  );
+}
+
+export const LIST = 'mt-4 divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white';
+
+/** The parts of a group of pages. */
+export function SectionMenu({ label, items }: { label: string; items: [string, string][] }) {
+  return (
+    <nav aria-label={label} className="mt-3 print:hidden">
+      <ul className="flex flex-wrap gap-x-4">
+        {items.map(([to, text]) => (
+          <li key={to}>
+            <NavLink
+              to={to}
+              end
+              className="inline-flex min-h-11 items-center underline aria-[current=page]:font-semibold aria-[current=page]:no-underline"
+            >
+              {text}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Buttons that filter a list. */
+export function Filters<T extends string>({
+  label,
+  items,
+  value,
+  onChange,
+}: {
+  label: string;
+  items: [T, string][];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="mt-4 flex flex-wrap gap-2">
+      {items.map(([key, text]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={key === value}
+          onClick={() => onChange(key)}
+          className="min-h-11 rounded border border-slate-500 bg-white px-3 hover:bg-slate-100 aria-pressed:border-slate-700 aria-pressed:bg-slate-700 aria-pressed:text-white"
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }

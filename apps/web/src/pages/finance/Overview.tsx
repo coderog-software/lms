@@ -2,8 +2,8 @@ import type { BilledStudentList, FinanceOverview } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { FinanceMenu, LIST, MoneyTotals } from '../../components/money';
-import { Button, Field, LoadState, Page } from '../../components/ui';
+import { FinanceMenu, MoneyTotals } from '../../components/money';
+import { Button, Field, LIST, LoadState, Page } from '../../components/ui';
 import { useLoad } from '../../hooks';
 
 export default function Overview() {
