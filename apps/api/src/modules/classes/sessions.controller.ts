@@ -8,10 +8,17 @@ import {
   ParseUUIDPipe,
   Put,
   Res,
+  type StreamableFile,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  attendanceHistoryQuerySchema,
+  attendanceHistorySchema,
   attendanceInputSchema,
+  classExportSchema,
+  type AttendanceHistory,
+  type AttendanceHistoryQuery,
+  type ClassExport,
   cancellationSchema,
   myClassListSchema,
   sessionDetailSchema,
@@ -27,6 +34,7 @@ import {
 } from '@coderog/contracts';
 import type { FastifyReply } from 'fastify';
 import { Client, type ClientInfo } from '../../http/client-info.js';
+import { csvFile } from '../../http/csv.js';
 import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
@@ -71,6 +79,30 @@ export class SessionsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<MyClassList> {
     return this.sessions.myClasses(auth, id);
+  }
+
+  @Get('learning/attendance')
+  @ApiOperation({ summary: 'My attendance, or that of a student whose guardian I am' })
+  @ApiInput(attendanceHistoryQuerySchema, 'query')
+  @ApiResult(attendanceHistorySchema)
+  @ApiProblems(400, 401, 404)
+  attendanceHistory(
+    @CurrentAuth() auth: Auth,
+    @ValidQuery(attendanceHistoryQuerySchema) query: AttendanceHistoryQuery,
+  ): Promise<AttendanceHistory> {
+    return this.sessions.attendance(auth, query);
+  }
+
+  @Get('exports/attendance')
+  @ApiOperation({ summary: 'Attendance of a class as a file for spreadsheets' })
+  @ApiInput(classExportSchema, 'query')
+  @ApiProblems(400, 401, 403, 404, 422)
+  async export(
+    @CurrentAuth() auth: Auth,
+    @ValidQuery(classExportSchema) query: ClassExport,
+    @Client() client: ClientInfo,
+  ): Promise<StreamableFile> {
+    return csvFile('attendance', await this.sessions.export(auth, query, client));
   }
 
   @Get('sessions/:id')

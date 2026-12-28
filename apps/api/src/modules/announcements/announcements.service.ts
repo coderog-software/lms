@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type {
   Announcement,
   AnnouncementList,
@@ -6,13 +6,31 @@ import type {
   CoursePlaces,
   NewAnnouncement,
 } from '@coderog/contracts';
-import { and, desc, eq, inArray, isNotNull, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import {
   announcements,
   classes,
+  classStudents,
+  classTeachers,
   courses,
+  enrollments,
   guardianships,
   orgUnits,
+  roleAssignments,
   users,
 } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
@@ -21,18 +39,82 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { forbidden, reaches } from '../courses/index.js';
+import { type Composer, Messages } from '../messages/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 
+const PEOPLE_AT_ONCE = 500;
+
 /** News for a class, a branch or everyone. */
 @Injectable()
-export class AnnouncementsService {
+export class AnnouncementsService implements OnModuleInit {
   constructor(
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(ClassAccess) private readonly classAccess: ClassAccess,
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Messages) private readonly messages: Messages,
   ) {}
+
+  onModuleInit(): void {
+    this.messages.register('announcement', this.compose);
+  }
+
+  /** Tells the people that an announcement is for, except its author. */
+  private readonly compose: Composer = async (tx, [id], after) => {
+    const [row] = await tx.select().from(announcements).where(eq(announcements.id, id!));
+    // Taken back in the meantime.
+    if (!row) return { notes: [] };
+    const people = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.status, 'active'),
+          row.authorId ? ne(users.id, row.authorId) : undefined,
+          await this.audience(tx, row),
+          after ? gt(users.id, after) : undefined,
+        ),
+      )
+      .orderBy(asc(users.id))
+      .limit(PEOPLE_AT_ONCE);
+    return {
+      notes: people.map((person) => ({
+        about: row.id,
+        userId: person.id,
+        path: '/announcements',
+        values: () => ({ title: row.title, text: row.body }),
+      })),
+      next: people.length === PEOPLE_AT_ONCE ? people.at(-1)!.id : undefined,
+    };
+  };
+
+  private async audience(
+    tx: TenantTransaction,
+    { classId, orgUnitId }: typeof announcements.$inferSelect,
+  ): Promise<SQL | undefined> {
+    if (classId) {
+      const students = sql`SELECT ${classStudents.userId} FROM ${classStudents}
+        JOIN ${enrollments} ON ${enrollments.courseId} = ${classStudents.courseId}
+          AND ${enrollments.userId} = ${classStudents.userId}
+        WHERE ${classStudents.classId} = ${classId} AND ${enrollments.status} = 'active'`;
+      return sql`(${users.id} IN (${students})
+        OR ${users.id} IN (SELECT ${guardianships.guardianId} FROM ${guardianships}
+          WHERE ${guardianships.studentId} IN (${students}))
+        OR ${users.id} IN (SELECT ${classTeachers.userId} FROM ${classTeachers}
+          WHERE ${classTeachers.classId} = ${classId}))`;
+    }
+    if (!orgUnitId) return undefined;
+    const units = await this.organization.units(tx);
+    const places = new Set([orgUnitId]);
+    // Everything below it. A set that grows while it is read is read to its new end.
+    for (const place of places) {
+      for (const unit of units) if (unit.parentId === place) places.add(unit.id);
+    }
+    return sql`EXISTS (SELECT 1 FROM ${roleAssignments}
+      WHERE ${roleAssignments.userId} = ${users}.id
+        AND ${inArray(roleAssignments.orgUnitId, [...places])})`;
+  }
 
   async list(
     auth: Auth,
@@ -89,6 +171,8 @@ export class AnnouncementsService {
         .values({ tenantId: currentTenant().id, authorId: auth.userId, title, body, ...audience })
         .returning({ id: announcements.id });
       await this.record(tx, auth, client, 'announcement.published', { id: created!.id, title });
+      // A minute to take it back.
+      await this.messages.notify(tx, 'announcement', [created!.id], 60);
       const [row] = await this.select(tx).where(eq(announcements.id, created!.id));
       return toAnnouncement(auth, row!);
     });

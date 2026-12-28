@@ -137,7 +137,8 @@ export class ProfilesService {
     return row ? { row, person: await this.people.access(tx, id) } : null;
   }
 
-  private async manageable(tx: TenantTransaction, auth: Auth, id: string) {
+  /** Someone whose account I may change. For everyone else it answers that there is nobody. */
+  async manageable(tx: TenantTransaction, auth: Auth, id: string) {
     const found = await this.find(tx, id);
     if (!found || !canSee(auth, found.person)) throw notFound();
     if (!canManage(auth, id, found.person)) throw forbidden();

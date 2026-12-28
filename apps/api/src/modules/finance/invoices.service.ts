@@ -31,17 +31,20 @@ import { AuditService } from '../audit/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { matchesPerson, reaches } from '../courses/index.js';
 import { countAttempts } from '../identity/index.js';
+import { Messages } from '../messages/index.js';
 import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { canUseCoupon, DiscountsService } from './discounts.service.js';
 import { FeesService } from './fees.service.js';
-import { actor, FinanceAccess, type InvoiceRow } from './finance-access.js';
+import {
+  actor,
+  FinanceAccess,
+  invoiceNumber,
+  type InvoiceRow,
+  receiptNumber,
+} from './finance-access.js';
 import { amountTooHigh, dueOf, invoiceNotOpen, Ledger } from './ledger.js';
 import { FinanceSettingsService } from './settings.service.js';
-
-export const invoiceNumber = ({ prefix, number }: { prefix: string; number: number }): string =>
-  `${prefix}${String(number).padStart(5, '0')}`;
-export const receiptNumber = (number: number): string => `R-${String(number).padStart(5, '0')}`;
 
 /** What an invoice is for. */
 export const invoiceTitle = sql<string>`(SELECT ${invoiceLines.text} FROM ${invoiceLines}
@@ -57,6 +60,7 @@ export class InvoicesService {
     @Inject(DiscountsService) private readonly discounts: DiscountsService,
     @Inject(FeesService) private readonly fees: FeesService,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
+    @Inject(Messages) private readonly messages: Messages,
     @Inject(PlanReader) private readonly plans: PlanReader,
     @Inject(AuditService) private readonly audit: AuditService,
   ) {}
@@ -292,6 +296,7 @@ export class InvoicesService {
         amount: row!.total,
         currency: row!.currency,
       });
+      await this.messages.notify(tx, 'invoice', [row!.id]);
       return this.read(tx, row!.id, true);
     });
   }

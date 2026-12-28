@@ -39,9 +39,11 @@ import { UsersService } from './users.service.js';
     UsersService,
     ProfilesService,
   ],
+  exports: [ProfilesService],
 })
 export class IdentityModule {}
 
+export { ProfilesService };
 export { hashPassword, isWeakPassword, verifyPassword } from './passwords.js';
 export { hashToken, newToken } from './tokens.js';
 

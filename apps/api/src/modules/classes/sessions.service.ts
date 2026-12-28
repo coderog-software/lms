@@ -1,16 +1,20 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   ATTENDANCE_MINUTES_BEFORE,
+  type AttendanceHistory,
+  type AttendanceHistoryQuery,
   type AttendanceInput,
+  type ClassExport,
   type ClassSession,
   isStaff,
+  MAX_EXPORT_ROWS,
   type MyClassList,
   type SessionDetail,
   type SessionTime,
   type Timetable,
   type TimetableQuery,
 } from '@coderog/contracts';
-import { and, asc, eq, gt, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, lt, or, type SQL, sql } from 'drizzle-orm';
 import {
   attendanceRecords,
   classes,
@@ -22,9 +26,11 @@ import {
   users,
 } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
+import type { CsvRow } from '../../http/csv.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { type Composer, Messages } from '../messages/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { attendanceCounts } from './attendance-counts.js';
 import { ClassAccess, type ClassRow } from './class-access.js';
@@ -33,15 +39,124 @@ import { addSessions, moments } from './timetable.js';
 
 type SessionRow = typeof classSessions.$inferSelect;
 const MAX_ROWS = 1000;
+/** Time to correct a slip before parents hear about it. */
+const ABSENCE_AFTER_SECONDS = 600;
+/** Nobody wants to hear today about a lesson long ago. */
+const ABSENCE_WITHIN_DAYS = 3;
 
 /** Dated lessons: the timetable, changes to single lessons, and attendance. */
 @Injectable()
-export class SessionsService {
+export class SessionsService implements OnModuleInit {
   constructor(
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(ClassAccess) private readonly access: ClassAccess,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Messages) private readonly messages: Messages,
   ) {}
+
+  onModuleInit(): void {
+    this.messages.register('absence', this.composeAbsence);
+  }
+
+  /** Tells the guardians of the students who are still marked absent. */
+  private readonly composeAbsence: Composer = async (tx, sessionIds) => {
+    const absent = await tx
+      .select({
+        sessionId: classSessions.id,
+        startsAt: classSessions.startsAt,
+        className: classes.name,
+        studentId: users.id,
+        student: users.displayName,
+      })
+      .from(attendanceRecords)
+      .innerJoin(classSessions, eq(classSessions.id, attendanceRecords.sessionId))
+      .innerJoin(classes, eq(classes.id, classSessions.classId))
+      .innerJoin(users, eq(users.id, attendanceRecords.userId))
+      .where(
+        and(
+          inArray(attendanceRecords.sessionId, sessionIds),
+          eq(attendanceRecords.status, 'absent'),
+          eq(classSessions.status, 'scheduled'),
+          gt(classSessions.startsAt, sql`now() - ${ABSENCE_WITHIN_DAYS} * interval '1 day'`),
+        ),
+      );
+    const guardians = await this.messages.guardians(
+      tx,
+      absent.map(({ studentId }) => studentId),
+    );
+    return {
+      notes: absent.flatMap((row) =>
+        guardians(row.studentId).map((userId) => ({
+          about: `${row.sessionId}:${row.studentId}`,
+          userId,
+          path: `/children/${row.studentId}`,
+          values: (format) => ({
+            student: row.student,
+            class: row.className,
+            date: format.date(row.startsAt),
+          }),
+        })),
+      ),
+    };
+  };
+
+  /** How often I came, or a student that I follow, with the latest lessons first. */
+  async attendance(
+    auth: Auth,
+    { studentId, cursor, limit }: AttendanceHistoryQuery,
+  ): Promise<AttendanceHistory> {
+    return this.db.run(async (tx) => {
+      const student = await this.access.student(tx, auth, studentId);
+      const counts = await tx
+        .select({ status: attendanceRecords.status, total: sql<number>`count(*)::int` })
+        .from(attendanceRecords)
+        .where(eq(attendanceRecords.userId, student))
+        .groupBy(attendanceRecords.status);
+      const [last] = cursor
+        ? await tx
+            .select({ id: classSessions.id, startsAt: classSessions.startsAt })
+            .from(classSessions)
+            .where(eq(classSessions.id, cursor))
+        : [];
+      const rows = await tx
+        .select({
+          id: classSessions.id,
+          className: classes.name,
+          courseTitle: courses.title,
+          startsAt: classSessions.startsAt,
+          status: attendanceRecords.status,
+        })
+        .from(attendanceRecords)
+        .innerJoin(classSessions, eq(classSessions.id, attendanceRecords.sessionId))
+        .innerJoin(classes, eq(classes.id, classSessions.classId))
+        .innerJoin(courses, eq(courses.id, classes.courseId))
+        .where(
+          and(
+            eq(attendanceRecords.userId, student),
+            last
+              ? or(
+                  lt(classSessions.startsAt, last.startsAt),
+                  and(eq(classSessions.startsAt, last.startsAt), lt(classSessions.id, last.id)),
+                )
+              : undefined,
+          ),
+        )
+        .orderBy(desc(classSessions.startsAt), desc(classSessions.id))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      return {
+        totals: {
+          present: 0,
+          late: 0,
+          absent: 0,
+          excused: 0,
+          ...Object.fromEntries(counts.map(({ status, total }) => [status, total])),
+        },
+        items: page.map((row) => ({ ...row, startsAt: row.startsAt.toISOString() })),
+        nextCursor: rows.length > limit ? (page.at(-1)?.id ?? null) : null,
+      };
+    });
+  }
 
   /** Lessons of my staff work and lessons that I attend, or those of a student that I follow. */
   async timetable(auth: Auth, query: TimetableQuery): Promise<Timetable> {
@@ -93,6 +208,38 @@ export class SessionsService {
           attendance: counts(row.id, student),
         })),
       };
+    });
+  }
+
+  /** Every mark of a class in a period, one line for each. */
+  async export(
+    auth: Auth,
+    { classId, from, to }: ClassExport,
+    client: ClientInfo,
+  ): Promise<CsvRow[]> {
+    return this.db.run(async (tx) => {
+      const { row } = await this.access.forStaff(tx, auth, classId, 'run');
+      const start = sql`${classSessions.startsAt} AT TIME ZONE ${row.timeZone}`;
+      const rows = await tx
+        .select({
+          date: sql<string>`to_char(${start}, 'YYYY-MM-DD')`,
+          time: sql<string>`to_char(${start}, 'HH24:MI')`,
+          student: users.displayName,
+          status: attendanceRecords.status,
+        })
+        .from(attendanceRecords)
+        .innerJoin(classSessions, eq(classSessions.id, attendanceRecords.sessionId))
+        .innerJoin(users, eq(users.id, attendanceRecords.userId))
+        .where(
+          and(eq(classSessions.classId, classId), sql`(${start})::date BETWEEN ${from} AND ${to}`),
+        )
+        .orderBy(asc(classSessions.startsAt), asc(users.displayName), asc(users.id))
+        .limit(MAX_EXPORT_ROWS + 1);
+      await this.audit.recordExport(tx, client, auth, 'attendance', row.name, rows.length);
+      return [
+        ['Date', 'Time', 'Class', 'Student', 'Attendance'],
+        ...rows.map(({ date, time, student, status }) => [date, time, row.name, student, status]),
+      ];
     });
   }
 
@@ -215,6 +362,9 @@ export class SessionsService {
             // Who marked it stays, unless it really changed.
             setWhere: sql`${attendanceRecords.status} <> excluded.status`,
           });
+      }
+      if (values.some(({ status }) => status === 'absent')) {
+        await this.messages.notify(tx, 'absence', [id], ABSENCE_AFTER_SECONDS);
       }
       return this.read(tx, auth, id);
     });

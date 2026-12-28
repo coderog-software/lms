@@ -469,7 +469,11 @@ describe('plans', () => {
 
   it('can leave features out', async () => {
     const { owner, usage } = await subscribed((await plan({ features: ['finance'] })).id);
-    expect((await usage()).missingFeatures).toEqual(['assessments', 'online_payments']);
+    expect((await usage()).missingFeatures).toEqual([
+      'assessments',
+      'online_payments',
+      'messaging',
+    ]);
     const { id } = (await owner.call('POST', '/courses', course)).json<{ id: string }>();
     const assessment = { courseId: id, kind: 'assignment', title: 'One' };
     expect(await code(owner.call('POST', '/assessments', assessment))).toEqual([

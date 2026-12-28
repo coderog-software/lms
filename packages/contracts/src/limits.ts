@@ -15,8 +15,43 @@ export const MAX_SUBMISSION_FILES = 10;
 export const SAVE_EVERY_SECONDS = 30;
 
 /** What a plan of the platform can switch on or off for an organization. */
-export const FEATURES = ['assessments', 'finance', 'online_payments'] as const;
+export const FEATURES = ['assessments', 'finance', 'online_payments', 'messaging'] as const;
 export const MAX_SLIP_FILES = 3;
+
+export const MESSAGE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
+export const MESSAGE_STATUSES = ['queued', 'sending', 'sent', 'failed'] as const;
+/** What the system tells people about, and the values that its texts can use. */
+export const MESSAGE_VALUES = {
+  announcement: ['name', 'organization', 'title', 'text', 'link'],
+  absence: ['name', 'organization', 'student', 'class', 'date', 'link'],
+  result: ['name', 'organization', 'student', 'title', 'course', 'link'],
+  invoice: ['name', 'organization', 'student', 'number', 'amount', 'date', 'link'],
+  reminder: ['name', 'organization', 'student', 'number', 'amount', 'date', 'link'],
+  payment: ['name', 'organization', 'student', 'number', 'amount', 'link'],
+  report_card: ['name', 'organization', 'student', 'term', 'link'],
+  certificate: ['name', 'organization', 'student', 'course', 'link'],
+  test: ['name', 'organization', 'link'],
+} as const;
+export type MessageKind = keyof typeof MESSAGE_VALUES;
+export const MESSAGE_KINDS = Object.keys(MESSAGE_VALUES) as [MessageKind, ...MessageKind[]];
+/** Names in curly brackets that this kind of message has no value for. */
+export const unknownValues = (kind: MessageKind, text: string): string[] =>
+  [...text.matchAll(/\{([^{}]*)\}/g)]
+    .map((match) => match[1]!)
+    .filter((name) => !(MESSAGE_VALUES[kind] as readonly string[]).includes(name));
+
+/** Percent of the points, highest first. The last grade starts at zero. */
+export const DEFAULT_GRADES = [
+  { grade: 'A', from: 75 },
+  { grade: 'B', from: 65 },
+  { grade: 'C', from: 50 },
+  { grade: 'S', from: 35 },
+  { grade: 'W', from: 0 },
+];
+/** Below these, a student shows up as one who needs help. */
+export const LOW_ATTENDANCE = 75;
+export const LOW_RESULT = 40;
+export const MAX_EXPORT_ROWS = 20_000;
 
 export const LOGO_MAX_BYTES = 256 * 1024;
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;

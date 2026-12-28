@@ -24,7 +24,7 @@ interface JobRow {
 const IDLE_MS = 1_000;
 const PLAN_EVERY_MS = 60_000;
 
-/** Runs queued work, one job at a time, each as the tenant that queued it. */
+/** Runs queued work, some jobs at the same time, each as the tenant that queued it. */
 @Injectable()
 export class Worker {
   private readonly log = new Logger(Worker.name);
@@ -40,13 +40,21 @@ export class Worker {
     this.handlers.set(type, handler as unknown as Handler<JobType>);
   }
 
-  /** Works until the signal stops it. A job in progress is finished first. */
+  /** Works until the signal stops it. Jobs in progress are finished first. */
   async run(signal: AbortSignal): Promise<void> {
+    await Promise.all(
+      Array.from({ length: this.config.WORKER_CONCURRENCY }, (_, index) =>
+        this.loop(signal, index === 0),
+      ),
+    );
+  }
+
+  private async loop(signal: AbortSignal, plans: boolean): Promise<void> {
     let nextPlan = 0;
     while (!signal.aborted) {
       let worked = false;
       try {
-        if (Date.now() >= nextPlan) {
+        if (plans && Date.now() >= nextPlan) {
           nextPlan = Date.now() + PLAN_EVERY_MS;
           await this.queueDue();
         }

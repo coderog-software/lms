@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { MessageKind } from '@coderog/contracts';
 import { sql } from 'drizzle-orm';
 import type { TenantTransaction } from '../tenancy/index.js';
 
@@ -7,10 +8,21 @@ export interface JobPayloads {
   /** Makes the invoices that are missing: of these students, or of everyone. */
   'finance.bill': { userIds?: string[] };
   'files.delete': { fileIds: string[] };
+  /** Finds out who should hear about these things, and writes the messages. */
+  'messages.prepare': { kind: MessageKind; ids: string[]; after?: string };
+  'messages.send': Record<string, never>;
+  /** Makes the report cards of a term, some students at a time. */
+  'reports.publish': { termId: string; run: number; after?: string };
   'mail.signup': { signupId: string };
   'mail.access_link': { userId: string; host: string | null; reason: 'invitation' | 'reset' };
 }
 export type JobType = keyof JobPayloads;
+
+export interface JobOptions {
+  delaySeconds?: number;
+  /** For large mailings and the like. Everything else goes first. */
+  canWait?: boolean;
+}
 
 @Injectable()
 export class JobQueue {
@@ -19,8 +31,10 @@ export class JobQueue {
     tx: TenantTransaction,
     type: T,
     payload: JobPayloads[T],
+    { delaySeconds = 0, canWait = false }: JobOptions = {},
   ): Promise<void> {
-    await tx.execute(sql`SELECT enqueue_job(${type}, ${JSON.stringify(payload)}::jsonb)`);
+    await tx.execute(sql`SELECT enqueue_job(${type}, ${JSON.stringify(payload)}::jsonb,
+      ${Math.max(0, Math.ceil(delaySeconds))}::int, ${canWait ? 10 : 0}::int)`);
   }
 
   /** The same for work that belongs to no tenant. Only the platform's database role may do this. */

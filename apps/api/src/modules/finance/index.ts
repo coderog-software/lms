@@ -2,9 +2,12 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/index.js';
 import { ClassesModule } from '../classes/index.js';
 import { CoursesModule } from '../courses/index.js';
+import { MessagesModule } from '../messages/index.js';
 import { OrganizationModule } from '../organization/index.js';
 import { Billing } from './billing.service.js';
+import { FinanceMessages } from './finance-messages.js';
 import { DiscountsService } from './discounts.service.js';
+import { FinanceExports, FinanceExportsController } from './exports.controller.js';
 import { FeesController } from './fees.controller.js';
 import { FeesService } from './fees.service.js';
 import { FinanceAccess } from './finance-access.js';
@@ -19,10 +22,11 @@ import { PaymentsService } from './payments.service.js';
 import { FinanceSettingsService } from './settings.service.js';
 
 @Module({
-  imports: [AuditModule, ClassesModule, CoursesModule, OrganizationModule],
+  imports: [AuditModule, ClassesModule, CoursesModule, MessagesModule, OrganizationModule],
   controllers: [
     PaymentNotificationsController,
     FeesController,
+    FinanceExportsController,
     InvoicesController,
     PaymentsController,
     LearningFinanceController,
@@ -32,6 +36,8 @@ import { FinanceSettingsService } from './settings.service.js';
     DiscountsService,
     FeesService,
     FinanceAccess,
+    FinanceExports,
+    FinanceMessages,
     FinanceSettingsService,
     InvoicesService,
     Ledger,

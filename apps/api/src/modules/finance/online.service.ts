@@ -12,14 +12,18 @@ import {
   TenantDb,
   type TenantTransaction,
 } from '../tenancy/index.js';
-import { FinanceAccess, paymentNotFound, type PaymentRow } from './finance-access.js';
+import {
+  FinanceAccess,
+  invoiceNumber,
+  paymentNotFound,
+  type PaymentRow,
+} from './finance-access.js';
 import {
   type GatewayMessage,
   gatewayOf,
   payhere,
   type PayhereAccountSettings,
 } from './gateways/index.js';
-import { invoiceNumber } from './invoices.service.js';
 import { Ledger } from './ledger.js';
 import { PaymentsService } from './payments.service.js';
 import { FinanceSettingsService } from './settings.service.js';

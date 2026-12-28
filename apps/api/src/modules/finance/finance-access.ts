@@ -9,6 +9,7 @@ import {
   roleAssignments,
   users,
 } from '../../database/schema.js';
+import { dayIn } from '../../dates.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { CourseAccess, forbidden, reaches } from '../courses/index.js';
@@ -139,23 +140,9 @@ export class FinanceAccess {
   }
 }
 
-/** The date in a time zone, such as 2027-03-31. */
-export function dayIn(timeZone: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now);
-  const part = (type: string) => parts.find((item) => item.type === type)!.value;
-  return `${part('year')}-${part('month')}-${part('day')}`;
-}
-
-export function addDays(day: string, days: number): string {
-  const date = new Date(`${day}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
+export const invoiceNumber = ({ prefix, number }: { prefix: string; number: number }): string =>
+  `${prefix}${String(number).padStart(5, '0')}`;
+export const receiptNumber = (number: number): string => `R-${String(number).padStart(5, '0')}`;
 
 export const actor = (auth: Auth) => ({ id: auth.userId, name: auth.displayName });
 export const invoiceNotFound = () =>

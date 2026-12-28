@@ -1,8 +1,10 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { MAX_EXPORT_ROWS } from '@coderog/contracts';
 import type {
   Attempt,
   Extension,
   Gradebook,
+  GradesExport,
   GradesQuery,
   Marks,
   CourseListQuery,
@@ -15,16 +17,19 @@ import {
   assessments,
   classes,
   classStudents,
+  courses,
   enrollments,
   submissions,
   users,
 } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
+import type { CsvRow } from '../../http/csv.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { matchesPerson } from '../courses/index.js';
 import { FileService } from '../files/index.js';
+import { type Composer, Messages } from '../messages/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import {
   AssessmentAccess,
@@ -32,6 +37,7 @@ import {
   submissionNotFound,
   type SubmissionRow,
 } from './assessment-access.js';
+import { showsResults } from './clock.js';
 import { tooManyPoints } from './assessments.service.js';
 import { markAnswer, toPaper } from './marking.js';
 import { Papers } from './papers.js';
@@ -39,14 +45,53 @@ import { answersOf, toAttempt, toSubmission } from './work.service.js';
 
 /** Marking and grades, for the people who run an assignment or a quiz. */
 @Injectable()
-export class ResultsService {
+export class ResultsService implements OnModuleInit {
   constructor(
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(AssessmentAccess) private readonly access: AssessmentAccess,
     @Inject(Papers) private readonly papers: Papers,
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Messages) private readonly messages: Messages,
   ) {}
+
+  onModuleInit(): void {
+    this.messages.register('result', this.compose);
+  }
+
+  /** Tells the student and the guardians, if they may see the result by now. */
+  private readonly compose: Composer = async (tx, ids) => {
+    const rows = await tx
+      .select({
+        id: submissions.id,
+        studentId: users.id,
+        student: users.displayName,
+        rules: assessments,
+        course: courses.title,
+      })
+      .from(submissions)
+      .innerJoin(assessments, eq(assessments.id, submissions.assessmentId))
+      .innerJoin(courses, eq(courses.id, assessments.courseId))
+      .innerJoin(users, eq(users.id, submissions.userId))
+      .where(and(inArray(submissions.id, ids), eq(submissions.status, 'marked')));
+    const ready = rows.filter(
+      ({ rules }) => rules.published && showsResults(rules, false, new Date()),
+    );
+    const family = await this.messages.families(
+      tx,
+      ready.map(({ studentId }) => studentId),
+    );
+    return {
+      notes: ready.flatMap((row) =>
+        family(row.studentId).map((userId) => ({
+          about: row.id,
+          userId,
+          path: userId === row.studentId ? `/tasks/${row.rules.id}` : `/children/${row.studentId}`,
+          values: () => ({ student: row.student, title: row.rules.title, course: row.course }),
+        })),
+      ),
+    };
+  };
 
   /** Everyone it is meant for, also those who did nothing, and those who left after starting. */
   async results(
@@ -137,6 +182,12 @@ export class ResultsService {
       }
       const [now] = await tx.select().from(submissions).where(eq(submissions.id, id));
       const review = await this.show(tx, row, now!);
+      if (now!.status === 'marked') {
+        // Some minutes to correct a slip. Some results also wait until the work is due.
+        const wait = row.showResults === 'after_due' && row.dueAt ? row.dueAt.getTime() : 0;
+        const seconds = Math.max(0, (wait - Date.now()) / 1000) + RESULT_AFTER_SECONDS;
+        await this.messages.notify(tx, 'result', [id], seconds);
+      }
       await this.record(tx, auth, client, 'submission.marked', row, review, {
         points: review.points,
       });
@@ -266,6 +317,36 @@ export class ResultsService {
     });
   }
 
+  /** All grades of a course or a class: one line for each student, one column for each work. */
+  async export(auth: Auth, query: GradesExport, client: ClientInfo): Promise<CsvRow[]> {
+    return this.db.run(async (tx) => {
+      const rows: CsvRow[] = [];
+      let cursor: string | undefined;
+      let columns: Gradebook['assessments'];
+      do {
+        const page = await this.grades(auth, { ...query, cursor, limit: 100 });
+        columns = page.assessments;
+        for (const { displayName, points } of page.items) {
+          rows.push([displayName, ...columns.map(({ id }) => points[id] ?? null)]);
+        }
+        cursor = page.nextCursor ?? undefined;
+      } while (cursor && rows.length <= MAX_EXPORT_ROWS);
+      const [course] = await tx
+        .select({ title: courses.title })
+        .from(courses)
+        .where(eq(courses.id, query.courseId));
+      await this.audit.recordExport(tx, client, auth, 'grades', course!.title, rows.length);
+      return [
+        [
+          'Student',
+          ...columns.map(({ title, className }) => [title, className].filter(Boolean).join(' · ')),
+        ],
+        ['Out of', ...columns.map(({ maxPoints }) => maxPoints)],
+        ...rows,
+      ];
+    });
+  }
+
   // --- Helpers ------------------------------------------------------------------------
 
   private async find(
@@ -387,6 +468,7 @@ export class ResultsService {
 }
 
 const MAX_COLUMNS = 200;
+const RESULT_AFTER_SECONDS = 600;
 
 /** Active students of the course, or of the class. */
 const studentsOf = ({ courseId, classId }: { courseId: string; classId: string | null }) =>

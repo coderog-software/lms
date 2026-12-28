@@ -29,6 +29,8 @@ const configSchema = addressSchema
     /** multi only: connects as coderog_platform, straight to PostgreSQL. */
     DATABASE_PLATFORM_URL: z.union([z.literal(''), z.url()]).default(''),
     DATABASE_POOL_SIZE: z.coerce.number().int().min(1).max(200).default(10),
+    /** How many jobs one worker does at the same time. Keep it below DATABASE_POOL_SIZE. */
+    WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
     /** single mode only: which organization to serve. */
     SINGLE_TENANT_SLUG: z.string().default('main'),
     /** This installation's cell. Requests for tenants placed elsewhere are refused. */

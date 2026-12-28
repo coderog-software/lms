@@ -14,6 +14,7 @@ import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { invoices, paymentAllocations, payments, refunds, users } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
+import { addDays } from '../../dates.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
@@ -22,13 +23,14 @@ import { type FileRules, FileService } from '../files/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import {
   actor,
-  addDays,
   FinanceAccess,
   invoiceNotFound,
+  invoiceNumber,
   type InvoiceRow,
   type PaymentRow,
+  receiptNumber,
 } from './finance-access.js';
-import { hasCredit, invoiceNumber, invoiceTitle, receiptNumber } from './invoices.service.js';
+import { hasCredit, invoiceTitle } from './invoices.service.js';
 import { amountTooHigh, availableOf, invoiceNotOpen, Ledger } from './ledger.js';
 import { FinanceSettingsService } from './settings.service.js';
 

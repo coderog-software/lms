@@ -43,6 +43,8 @@ const ANNOUNCERS: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'academic
 
 const MONEY: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'accountant'];
 const MONEY_SETTINGS: PresetRoleKey[] = [...OWNER_ADMIN, 'accountant'];
+const REPORTERS: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'academic_coordinator'];
+const PERIOD = 'from=2027-01-01&to=2027-01-31';
 const REASON = { reason: 'A test' };
 
 /**
@@ -144,6 +146,30 @@ const MATRIX: [
   ['change the money settings', 'PUT', '/finance/settings', MONEY_SETTINGS, {}],
   ['see the payment service', 'GET', '/finance/gateways/payhere', MONEY_SETTINGS],
   ['change the payment service', 'PUT', '/finance/gateways/payhere', MONEY_SETTINGS, {}],
+  ['export invoices', 'GET', `/exports/invoices?${PERIOD}`, MONEY],
+  ['export payments', 'GET', `/exports/payments?${PERIOD}`, MONEY],
+  ['see how a person is reached', 'GET', `/users/${NOBODY}/contact`, MANAGERS],
+  ['change how a person is reached', 'PUT', `/users/${NOBODY}/contact`, MANAGERS, {}],
+  ['see what went out', 'GET', '/messages', OWNER_ADMIN],
+  ['send a test message', 'POST', '/messages/test', OWNER_ADMIN, {}],
+  ['send a message again', 'POST', `/messages/${NOBODY}/retry`, OWNER_ADMIN],
+  ['see the message settings', 'GET', '/message-settings', OWNER_ADMIN],
+  ['choose channels', 'PUT', '/message-settings/rules', OWNER_ADMIN, {}],
+  ['set up SMS', 'PUT', '/message-settings/sms', OWNER_ADMIN, {}],
+  ['set up WhatsApp', 'PUT', '/message-settings/whatsapp', OWNER_ADMIN, {}],
+  ['see the words of messages', 'GET', '/message-templates?locale=en', OWNER_ADMIN],
+  ['change the words of a message', 'PUT', '/message-templates/invoice/en', OWNER_ADMIN, {}],
+  ['reset the words of a message', 'DELETE', '/message-templates/invoice/en', OWNER_ADMIN],
+  ['see the analytics', 'GET', `/analytics?${PERIOD}`, REPORTERS],
+  ['see the grades of the organization', 'GET', '/report-settings', REPORTERS],
+  ['change the grades of the organization', 'PUT', '/report-settings', REPORTERS, {}],
+  ['open a term', 'POST', '/terms', REPORTERS, {}],
+  ['change a term', 'PUT', `/terms/${NOBODY}`, REPORTERS, {}],
+  ['delete a term', 'DELETE', `/terms/${NOBODY}`, REPORTERS],
+  ['publish report cards', 'POST', `/terms/${NOBODY}/publish`, REPORTERS],
+  ['withdraw report cards', 'POST', `/terms/${NOBODY}/withdraw`, REPORTERS],
+  ['see who gets a report card', 'GET', `/terms/${NOBODY}/students`, REPORTERS],
+  ['see a report card', 'GET', `/terms/${NOBODY}/students/${NOBODY}`, REPORTERS],
   ['see the courses they run', 'GET', '/courses', PRESET_ROLE_KEYS],
   ['see the courses they learn', 'GET', '/learning/courses', PRESET_ROLE_KEYS],
   ['see their own session', 'GET', '/auth/session', PRESET_ROLE_KEYS],
@@ -171,6 +197,7 @@ describe('every route', () => {
     'GET /api/v1/site',
     'GET /api/v1/site/branches',
     'GET /api/v1/site/branches/:id',
+    'GET /api/v1/site/certificates/:code',
     'GET /api/v1/site/courses',
     'GET /api/v1/site/logo',
     'GET /health/live',
@@ -202,11 +229,12 @@ describe('every route', () => {
 
   it('is checked in the matrix when it needs a permission', () => {
     const checked = MATRIX.map(
-      ([, method, url]) => `${method} /api/v1${url.replaceAll(NOBODY, ':id')}`,
+      ([, method, url]) =>
+        `${method} /api/v1${url.replace(/\?.*/, '').replaceAll(NOBODY, ':id').replace('/invoice/en', '/:kind/:locale')}`,
     );
     const needed = routes(app)
       .filter((route) => route.rule?.kind === 'permission')
-      .map((route) => route.name.replace(/:(assignment|guardian)Id/, ':id'));
+      .map((route) => route.name.replace(/:(assignment|guardian|student)Id/, ':id'));
     expect(needed.filter((name) => !checked.includes(name))).toEqual([]);
   });
 

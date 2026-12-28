@@ -13,7 +13,7 @@ import { fromDecimal, share, toDecimal } from '@coderog/contracts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Billing } from '../src/modules/finance/index.js';
 import { runAsTenant } from '../src/modules/tenancy/index.js';
-import { addDays, dayIn } from '../src/modules/finance/finance-access.js';
+import { addDays, dayIn } from '../src/dates.js';
 import { payhere } from '../src/modules/finance/gateways/index.js';
 import {
   addPerson,

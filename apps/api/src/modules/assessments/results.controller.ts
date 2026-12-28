@@ -1,11 +1,23 @@
-import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  type StreamableFile,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   attemptSchema,
   courseListQuerySchema,
   extensionSchema,
   gradebookSchema,
+  gradesExportSchema,
   gradesQuerySchema,
+  type GradesExport,
   marksSchema,
   resultListSchema,
   reviewSchema,
@@ -19,6 +31,7 @@ import {
   type Review,
 } from '@coderog/contracts';
 import { Client, type ClientInfo } from '../../http/client-info.js';
+import { csvFile } from '../../http/csv.js';
 import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
@@ -92,5 +105,17 @@ export class ResultsController {
     @ValidQuery(gradesQuerySchema) query: GradesQuery,
   ): Promise<Gradebook> {
     return this.results.grades(auth, query);
+  }
+
+  @Get('exports/grades')
+  @ApiOperation({ summary: 'The same as a file for spreadsheets' })
+  @ApiInput(gradesExportSchema, 'query')
+  @ApiProblems(400, 401, 403, 404, 422)
+  async export(
+    @CurrentAuth() auth: Auth,
+    @ValidQuery(gradesExportSchema) query: GradesExport,
+    @Client() client: ClientInfo,
+  ): Promise<StreamableFile> {
+    return csvFile('grades', await this.results.export(auth, query, client));
   }
 }

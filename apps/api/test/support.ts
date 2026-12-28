@@ -8,6 +8,7 @@ import { createApp } from '../src/app.js';
 import { currentStep, totpCode } from '../src/modules/identity/totp.js';
 import { createTenant } from '../src/cli/tenants.js';
 import { type AppConfig, loadConfig } from '../src/config/config.js';
+import { Worker } from '../src/modules/jobs/index.js';
 import { hashPassword, hashToken, newToken } from '../src/modules/identity/index.js';
 
 export const OWNER_URL =
@@ -196,4 +197,36 @@ export function appCode(secretText: string, offset = 0): string {
   const bits = [...secretText].map((c) => letters.indexOf(c).toString(2).padStart(5, '0')).join('');
   const bytes = (bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2));
   return totpCode(Buffer.from(bytes), currentStep() + offset);
+}
+
+/**
+ * Puts a tenant into a cell of its own. The worker of an application with that CELL_ID then does
+ * only the work of this tenant, and no other test gets hold of it.
+ */
+export async function ownCell(tenant: TestTenant): Promise<string> {
+  const cell = `cell-${tenant.slug}`;
+  await withClient(OWNER_URL, async (client) => {
+    await client.query(`INSERT INTO cells (id, region) VALUES ($1, 'test')`, [cell]);
+    await client.query('UPDATE tenants SET cell_id = $1 WHERE id = $2', [cell, tenant.id]);
+  });
+  return cell;
+}
+
+/** Does everything that is queued, also what would wait until later. */
+export async function workNow(
+  app: NestFastifyApplication,
+  tenant: TestTenant,
+  type = '%',
+): Promise<void> {
+  const worker = app.get(Worker);
+  for (;;) {
+    const { rowCount } = await withClient(OWNER_URL, (client) =>
+      client.query(
+        `UPDATE jobs SET run_at = now() WHERE tenant_id = $1 AND failed_at IS NULL AND type LIKE $2`,
+        [tenant.id, type],
+      ),
+    );
+    if (!rowCount) return;
+    while (await worker.runOne());
+  }
 }

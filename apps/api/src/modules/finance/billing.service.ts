@@ -1,6 +1,7 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { share } from '@coderog/contracts';
 import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm';
+import { addDays } from '../../dates.js';
 import {
   classes,
   classStudents,
@@ -14,8 +15,10 @@ import {
   users,
 } from '../../database/schema.js';
 import { JobQueue, Worker } from '../jobs/index.js';
+import { Messages } from '../messages/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
-import { addDays, FinanceAccess } from './finance-access.js';
+import { FinanceAccess } from './finance-access.js';
+import { FinanceMessages } from './finance-messages.js';
 import { Ledger } from './ledger.js';
 
 const BATCH = 500;
@@ -30,6 +33,8 @@ export class Billing implements OnModuleInit {
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(FinanceAccess) private readonly access: FinanceAccess,
     @Inject(Ledger) private readonly ledger: Ledger,
+    @Inject(Messages) private readonly messages: Messages,
+    @Inject(FinanceMessages) private readonly reminders: FinanceMessages,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(Worker) private readonly worker: Worker,
   ) {}
@@ -37,6 +42,7 @@ export class Billing implements OnModuleInit {
   onModuleInit(): void {
     this.worker.handle('finance.bill', async ({ userIds }) => {
       await this.run(userIds);
+      if (!userIds) await this.reminders.remind();
     });
   }
 
@@ -155,6 +161,11 @@ export class Billing implements OnModuleInit {
         quantity: 1,
         unitAmount: fee.amount,
       })),
+    );
+    await this.messages.notify(
+      tx,
+      'invoice',
+      created.map(({ id }) => id),
     );
     return missing.length;
   }

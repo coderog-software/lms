@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { financeSettings, invoices, paymentAllocations, payments } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
+import { Messages } from '../messages/index.js';
 import { currentTenant, type TenantTransaction } from '../tenancy/index.js';
 import { type InvoiceRow, invoiceNotFound, type PaymentRow } from './finance-access.js';
 
@@ -18,6 +19,8 @@ export const availableOf = (payment: PaymentRow): number =>
  */
 @Injectable()
 export class Ledger {
+  constructor(@Inject(Messages) private readonly messages: Messages) {}
+
   /** The next number of an invoice or a receipt. No other work gets one until this commits. */
   async nextNumber(
     tx: TenantTransaction,
@@ -87,6 +90,7 @@ export class Ledger {
       .set({ ...changes, status: 'succeeded', number: first, note: '' })
       .where(eq(payments.id, payment.id))
       .returning();
+    await this.messages.notify(tx, 'payment', [payment.id]);
     return this.allocate(tx, received!, wanted);
   }
 

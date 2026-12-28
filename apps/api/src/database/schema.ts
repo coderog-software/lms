@@ -1,7 +1,12 @@
 import {
   type AnswerValue,
+  type GradeStep,
+  MESSAGE_CHANNELS,
+  MESSAGE_KINDS,
+  MESSAGE_STATUSES,
   type NewOrganization,
   QUESTION_KINDS,
+  type ReportContent,
   type TenantType,
 } from '@coderog/contracts';
 import { sql } from 'drizzle-orm';
@@ -523,6 +528,7 @@ export const invoices = pgTable('invoices', {
   dueOn: date('due_on').notNull(),
   note: text('note').notNull().default(''),
   couponId: uuid('coupon_id'),
+  reminded: smallint('reminded').notNull().default(0),
 });
 
 export const invoiceLines = pgTable('invoice_lines', {
@@ -707,4 +713,127 @@ export const planPayments = pgTable('plan_payments', {
   currency: currency().notNull(),
   reference: text('reference').notNull(),
   createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+// --- Messages ------------------------------------------------------------------------
+
+const channel = () => text('channel', { enum: MESSAGE_CHANNELS }).notNull();
+const messageKind = () => text('kind', { enum: MESSAGE_KINDS }).notNull();
+
+export const contactSettings = pgTable('contact_settings', {
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  phone: text('phone'),
+  email: boolean('email').notNull().default(true),
+  sms: boolean('sms').notNull().default(false),
+  whatsapp: boolean('whatsapp').notNull().default(false),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const messageChannels = pgTable('message_channels', {
+  tenantId: uuid('tenant_id').notNull(),
+  channel: channel(),
+  provider: text('provider').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull(),
+  secret: bytea('secret'),
+});
+
+export const messageRules = pgTable('message_rules', {
+  tenantId: uuid('tenant_id').notNull(),
+  kind: messageKind(),
+  channels: text('channels', { enum: MESSAGE_CHANNELS }).array().notNull(),
+});
+
+export const messageTemplates = pgTable('message_templates', {
+  tenantId: uuid('tenant_id').notNull(),
+  kind: messageKind(),
+  locale: text('locale').notNull(),
+  emailSubject: text('email_subject').notNull(),
+  emailText: text('email_text').notNull(),
+  smsText: text('sms_text').notNull(),
+});
+
+export const messages = pgTable('messages', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  key: text('key').notNull(),
+  kind: messageKind(),
+  channel: channel(),
+  userId: uuid('user_id').notNull(),
+  address: text('address').notNull(),
+  locale: text('locale').notNull(),
+  subject: text('subject').notNull().default(''),
+  body: text('body').notNull(),
+  link: text('link').notNull().default(''),
+  params: text('params').array().notNull().default([]),
+  status: text('status', { enum: MESSAGE_STATUSES }).notNull().default('queued'),
+  attempts: smallint('attempts').notNull().default(0),
+  nextTryAt: instant('next_try_at').notNull().defaultNow(),
+  error: text('error').notNull().default(''),
+  reference: text('reference').notNull().default(''),
+  createdAt: instant('created_at').notNull().defaultNow(),
+  sentAt: instant('sent_at'),
+});
+
+// --- Report cards and certificates ---------------------------------------------------
+
+export const reportSettings = pgTable('report_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  grades: jsonb('grades').$type<GradeStep[]>().notNull(),
+  certificateTitle: text('certificate_title').notNull().default(''),
+  certificateText: text('certificate_text').notNull().default(''),
+  signerName: text('signer_name').notNull().default(''),
+  signerRole: text('signer_role').notNull().default(''),
+});
+
+export const terms = pgTable('terms', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  orgUnitId: uuid('org_unit_id'),
+  title: text('title').notNull(),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on').notNull(),
+  status: text('status', { enum: ['open', 'publishing', 'published'] })
+    .notNull()
+    .default('open'),
+  run: integer('run').notNull().default(0),
+  publishedAt: instant('published_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const reportComments = pgTable('report_comments', {
+  tenantId: uuid('tenant_id').notNull(),
+  termId: uuid('term_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  text: text('text').notNull(),
+  authorId: uuid('author_id'),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const reportCards = pgTable('report_cards', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  termId: uuid('term_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  run: integer('run').notNull(),
+  content: jsonb('content').$type<ReportContent>().notNull(),
+});
+
+export const certificates = pgTable('certificates', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  code: text('code').notNull(),
+  studentId: uuid('student_id'),
+  courseId: uuid('course_id'),
+  studentName: text('student_name').notNull(),
+  courseTitle: text('course_title').notNull(),
+  title: text('title').notNull().default(''),
+  text: text('text').notNull().default(''),
+  signerName: text('signer_name').notNull().default(''),
+  signerRole: text('signer_role').notNull().default(''),
+  issuedOn: date('issued_on').notNull(),
+  revokedAt: instant('revoked_at'),
+  revokeReason: text('revoke_reason').notNull().default(''),
 });

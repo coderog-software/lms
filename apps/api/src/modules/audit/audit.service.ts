@@ -1,6 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
 import {
   auditListSchema,
+  MAX_EXPORT_ROWS,
   type AuditAction,
   type AuditList,
   type AuditListQuery,
@@ -8,6 +9,7 @@ import {
 import { desc, lt } from 'drizzle-orm';
 import { auditLogs } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
+import { ProblemException } from '../../http/problem.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 
 export interface AuditEvent {
@@ -34,6 +36,25 @@ export class AuditService {
       details: event.details ?? {},
       ipAddress: client.ipAddress,
       requestId: client.requestId,
+    });
+  }
+
+  /** Who took data out of the system, and refuses files that are too large to make at once. */
+  async recordExport(
+    tx: TenantTransaction,
+    client: ClientInfo,
+    auth: { userId: string; displayName: string },
+    what: string,
+    of: string | null,
+    rows: number,
+  ): Promise<void> {
+    if (rows > MAX_EXPORT_ROWS) {
+      throw new ProblemException(422, 'export_too_large', 'Choose a shorter period');
+    }
+    await this.record(tx, client, {
+      action: 'data.exported',
+      actor: { id: auth.userId, name: auth.displayName },
+      details: { what, ...(of && { of }), rows },
     });
   }
 

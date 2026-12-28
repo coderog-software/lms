@@ -20,6 +20,9 @@ export const PERMISSIONS = [
   'finance.read',
   'finance.manage',
   'finance.settings',
+  'reports.read',
+  'reports.manage',
+  'messages.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -32,6 +35,7 @@ export const TENANT_WIDE_PERMISSIONS: readonly Permission[] = [
   'roles.manage',
   'audit.read',
   'finance.settings',
+  'messages.manage',
 ];
 
 interface PresetRole {
@@ -60,6 +64,8 @@ export const PRESET_ROLES = {
       'announcements.publish',
       'finance.read',
       'finance.manage',
+      'reports.read',
+      'reports.manage',
     ],
     scope: 'any',
     staff: true,
@@ -72,6 +78,8 @@ export const PRESET_ROLES = {
       'courses.manage',
       'enrollments.manage',
       'announcements.publish',
+      'reports.read',
+      'reports.manage',
     ],
     scope: 'any',
     staff: true,
