@@ -13,6 +13,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { type FileRules, FileService } from '../files/index.js';
+import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { AssessmentAccess, assessmentNotFound, type AssessmentRow } from './assessment-access.js';
 import { hasOpened } from './clock.js';
@@ -31,6 +32,7 @@ export class AssessmentsService implements OnModuleInit, FileRules {
     @Inject(Papers) private readonly papers: Papers,
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PlanReader) private readonly plans: PlanReader,
   ) {}
 
   onModuleInit(): void {
@@ -97,6 +99,7 @@ export class AssessmentsService implements OnModuleInit, FileRules {
   async create(auth: Auth, input: NewAssessment, client: ClientInfo): Promise<AssessmentDetail> {
     return this.db.run(async (tx) => {
       await this.access.place(tx, auth, input);
+      await this.plans.requireFeature(tx, 'assessments');
       const [row] = await tx
         .insert(assessments)
         .values({

@@ -22,6 +22,7 @@ interface JobRow {
 }
 
 const IDLE_MS = 1_000;
+const PLAN_EVERY_MS = 60_000;
 
 /** Runs queued work, one job at a time, each as the tenant that queued it. */
 @Injectable()
@@ -41,15 +42,25 @@ export class Worker {
 
   /** Works until the signal stops it. A job in progress is finished first. */
   async run(signal: AbortSignal): Promise<void> {
+    let nextPlan = 0;
     while (!signal.aborted) {
       let worked = false;
       try {
+        if (Date.now() >= nextPlan) {
+          nextPlan = Date.now() + PLAN_EVERY_MS;
+          await this.queueDue();
+        }
         worked = await this.runOne();
       } catch (error) {
         this.log.error({ err: error }, 'The job queue is unavailable');
       }
       if (!worked) await sleep(IDLE_MS, undefined, { signal }).catch(() => undefined);
     }
+  }
+
+  /** Queues the work that organizations need again and again. Several workers can do this at once. */
+  async queueDue(): Promise<void> {
+    await this.database.pool.query('SELECT queue_due_billing($1)', [this.config.CELL_ID]);
   }
 
   /** Returns false when there was nothing to do. */

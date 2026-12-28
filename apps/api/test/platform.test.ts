@@ -8,6 +8,10 @@ import type {
   PlatformAdminList,
   PlatformAuditList,
   PlatformRole,
+  PlatformSettingsView,
+  Plan,
+  PlanUsage,
+  Subscription,
   TwoFactorSetup,
 } from '@coderog/contracts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -183,6 +187,10 @@ describe('the two platform roles', () => {
     ['DELETE', `/platform/admins/${NOBODY}/two-factor`],
     ['GET', '/platform/settings'],
     ['PUT', '/platform/settings', {}],
+    ['POST', '/platform/plans', {}],
+    ['PUT', `/platform/plans/${NOBODY}`, {}],
+    ['DELETE', `/platform/plans/${NOBODY}`],
+    ['PUT', `/platform/organizations/${NOBODY}/subscription`, {}],
     ['GET', '/platform/audit-logs'],
   ] as const;
 
@@ -352,5 +360,180 @@ describe('platform administrators', () => {
       403,
       'two_factor_setup_required',
     ]);
+  });
+});
+
+describe('plans', () => {
+  const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const plan = async (fields: object = {}): Promise<Plan> => {
+    const response = await boss.call('POST', '/platform/plans', {
+      name: `Plan ${randomBytes(6).toString('hex')}`,
+      price: 5000_00,
+      currency: 'LKR',
+      period: 'month',
+      maxPeople: null,
+      maxStorageMb: null,
+      features: ['assessments', 'finance', 'online_payments'],
+      ...fields,
+    });
+    expect(response.statusCode).toBe(201);
+    return response.json<Plan>();
+  };
+  /** An organization with this plan, and its owner. */
+  async function subscribed(planId: string, paidUntil: string | null = null) {
+    const tenant = await freshTenant();
+    const owner = await addPerson(app, tenant, [{ preset: 'owner' }]);
+    const subscribe = (input: object) =>
+      boss.call('PUT', `/platform/organizations/${tenant.id}/subscription`, input);
+    expect((await subscribe({ planId, paidUntil })).statusCode).toBe(200);
+    const usage = async () => (await owner.call('GET', '/organization/plan')).json<PlanUsage>();
+    let count = 0;
+    const invite = () =>
+      owner.call('POST', '/users', {
+        displayName: 'New person',
+        email: null,
+        username: `p-${(count += 1)}`,
+        locale: null,
+        assignments: [{ role: { preset: 'student' }, orgUnitId: tenant.units.south }],
+      });
+    return { tenant, owner, subscribe, usage, invite };
+  }
+  const course = { title: 'Mathematics', orgUnitId: null };
+
+  it('can be added, changed and deleted while nobody has them', async () => {
+    const { id, name } = await plan({ maxPeople: 10 });
+    expect(await code(boss.call('POST', '/platform/plans', { ...(await plan()), name }))).toEqual([
+      409,
+      'plan_exists',
+    ]);
+    const { subscribe } = await subscribed(id);
+    expect(await code(boss.call('DELETE', `/platform/plans/${id}`))).toEqual([409, 'plan_in_use']);
+    const { items } = (await helper.call('GET', '/platform/plans')).json<{ items: Plan[] }>();
+    expect(items.find((item) => item.id === id)).toMatchObject({ organizations: 1, maxPeople: 10 });
+    await subscribe({ planId: null, paidUntil: null });
+    expect((await boss.call('DELETE', `/platform/plans/${id}`)).statusCode).toBe(204);
+    expect(await code(boss.call('DELETE', `/platform/plans/${id}`))).toEqual([
+      404,
+      'plan_not_found',
+    ]);
+  });
+
+  it('without a plan nothing is limited', async () => {
+    const tenant = await freshTenant();
+    const owner = await addPerson(app, tenant, [{ preset: 'owner' }]);
+    expect((await owner.call('GET', '/organization/plan')).json()).toEqual({
+      name: null,
+      people: 1,
+      maxPeople: null,
+      storageMb: 0,
+      maxStorageMb: null,
+      missingFeatures: [],
+      paidUntil: null,
+      state: 'active',
+      stopsOn: null,
+    });
+  });
+
+  it('people who join at once cannot pass the limit, and accounts that are off are free', async () => {
+    const { owner, invite, usage } = await subscribed((await plan({ maxPeople: 3 })).id);
+    const answers = await Promise.all([invite(), invite(), invite(), invite()]);
+    expect(answers.map(({ statusCode }) => statusCode).sort()).toEqual([201, 201, 409, 409]);
+    expect(await usage()).toMatchObject({ people: 3, maxPeople: 3 });
+    const { user } = answers
+      .find(({ statusCode }) => statusCode === 201)!
+      .json<{ user: { id: string } }>();
+    const turn = (disabled: boolean) => owner.call('PATCH', `/users/${user.id}`, { disabled });
+    expect((await turn(true)).statusCode).toBe(200);
+    expect((await invite()).statusCode).toBe(201);
+    expect(await code(turn(false))).toEqual([409, 'people_limit']);
+  });
+
+  it('limits the space for files', async () => {
+    const { owner } = await subscribed((await plan({ maxStorageMb: 1 })).id);
+    const created = (await owner.call('POST', '/courses', course)).json<{ id: string }>();
+    const module = await owner.call('POST', `/courses/${created.id}/modules`, { title: 'One' });
+    expect(module.statusCode).toBeLessThan(300);
+    const modules = module.json<{ modules: { id: string }[] }>().modules;
+    const lesson = (
+      await owner.call('POST', `/courses/${created.id}/lessons`, {
+        moduleId: modules[0]!.id,
+        title: 'One',
+      })
+    ).json<{ id: string }>();
+    const upload = (size: number) =>
+      owner.call('POST', `/lessons/${lesson.id}/files`, { name: 'a.pdf', size });
+    expect((await upload(600_000)).statusCode).toBe(201);
+    expect(await code(upload(600_000))).toEqual([409, 'storage_full']);
+  });
+
+  it('can leave features out', async () => {
+    const { owner, usage } = await subscribed((await plan({ features: ['finance'] })).id);
+    expect((await usage()).missingFeatures).toEqual(['assessments', 'online_payments']);
+    const { id } = (await owner.call('POST', '/courses', course)).json<{ id: string }>();
+    const assessment = { courseId: id, kind: 'assignment', title: 'One' };
+    expect(await code(owner.call('POST', '/assessments', assessment))).toEqual([
+      403,
+      'feature_not_in_plan',
+    ]);
+    const payhere = { sandbox: true, merchantId: '1', merchantSecret: 'x' };
+    const set = (enabled: boolean) =>
+      owner.call('PUT', '/finance/gateways/payhere', { ...payhere, enabled });
+    expect(await code(set(true))).toEqual([403, 'feature_not_in_plan']);
+    expect((await set(false)).statusCode).toBe(200);
+  });
+
+  it('is late after its last day, stops after the grace days, and goes on when it is renewed', async () => {
+    const { id } = await plan();
+    const { owner, subscribe, usage, invite, tenant } = await subscribed(id, day(0));
+    expect(await usage()).toMatchObject({ state: 'active', paidUntil: day(0) });
+    await subscribe({ planId: id, paidUntil: day(-14) });
+    expect(await usage()).toMatchObject({ state: 'late', stopsOn: day(1) });
+    expect((await invite()).statusCode).toBe(201);
+
+    await subscribe({ planId: id, paidUntil: day(-15) });
+    expect(await usage()).toMatchObject({ state: 'stopped', stopsOn: null });
+    expect(await code(invite())).toEqual([403, 'plan_expired']);
+    expect(await code(owner.call('POST', '/courses', course))).toEqual([403, 'plan_expired']);
+    // What is there can still be used.
+    expect((await owner.call('GET', '/courses')).statusCode).toBe(200);
+
+    const renewed = await subscribe({
+      planId: id,
+      paidUntil: day(30),
+      payment: { amount: 5000_00, currency: 'LKR', reference: 'Transfer 7' },
+    });
+    expect(renewed.json<Subscription>()).toMatchObject({
+      planId: id,
+      paidUntil: day(30),
+      payments: [{ amount: 5000_00, reference: 'Transfer 7', paidUntil: day(30) }],
+    });
+    expect((await invite()).statusCode).toBe(201);
+    const { items } = (await boss.call('GET', '/platform/audit-logs')).json<PlatformAuditList>();
+    expect(items[0]).toMatchObject({
+      action: 'subscription.changed',
+      targetName: `Tenant ${tenant.slug}`,
+    });
+  });
+
+  it('new organizations start with the default plan and a trial', async () => {
+    const { id, name } = await plan();
+    const before = (await boss.call('GET', '/platform/settings')).json<PlatformSettingsView>();
+    const save = (fields: object) =>
+      boss.call('PUT', '/platform/settings', { ...before, ...fields });
+    expect(await code(save({ defaultPlanId: NOBODY }))).toEqual([404, 'plan_not_found']);
+    expect((await save({ defaultPlanId: id, trialDays: 10 })).statusCode).toBe(200);
+    try {
+      const created = (
+        await boss.call('POST', '/platform/organizations', organization())
+      ).json<NewOrganizationResult>();
+      const found = await helper.call(
+        'GET',
+        `/platform/organizations/${created.organization.id}/subscription`,
+      );
+      expect(found.json()).toMatchObject({ planName: name, paidUntil: day(10), payments: [] });
+    } finally {
+      await save({});
+    }
   });
 });

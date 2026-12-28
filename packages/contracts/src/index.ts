@@ -9,3 +9,5 @@ export * from './classes.js';
 export * from './courses.js';
 export * from './assessments.js';
 export * from './files.js';
+export * from './finance.js';
+export * from './money.js';

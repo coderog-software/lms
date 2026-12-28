@@ -29,6 +29,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { CourseAccess, forbidden, reaches } from '../courses/index.js';
 import { OrganizationReader } from '../organization/index.js';
+import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { ClassAccess, type ClassRights, type ClassRow } from './class-access.js';
 import { reschedule } from './timetable.js';
@@ -47,6 +48,7 @@ export class ClassesService {
     @Inject(CourseAccess) private readonly courseAccess: CourseAccess,
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PlanReader) private readonly plans: PlanReader,
   ) {}
 
   async list(auth: Auth, { courseId, search, cursor, limit }: ClassListQuery): Promise<ClassList> {
@@ -84,6 +86,7 @@ export class ClassesService {
       if (course.status === 'archived') {
         throw new ProblemException(409, 'course_archived', 'This course is archived');
       }
+      await this.plans.requireActive(tx);
       await this.checkPlace(tx, course.orgUnitId, input.orgUnitId);
       const tenantId = currentTenant().id;
       const [row] = await tx

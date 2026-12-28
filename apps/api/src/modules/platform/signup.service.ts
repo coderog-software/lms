@@ -9,7 +9,7 @@ import type {
 } from '@coderog/contracts';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
-import { platformSettings, platformSignups } from '../../database/schema.js';
+import { plans, platformSettings, platformSignups } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import { hashPassword, hashToken, isWeakPassword, newToken } from '../identity/index.js';
@@ -23,6 +23,7 @@ import type { PlatformAuth } from './platform-auth.js';
 import { actor, PlatformAuthService } from './platform-auth.service.js';
 import { PlatformDb, type PlatformTransaction } from './platform-db.js';
 import { slugIsFree } from './provision.js';
+import { planNotFound } from './subscriptions.service.js';
 
 const LINK_HOURS = 24;
 
@@ -54,24 +55,27 @@ export class SignupService implements OnModuleInit {
   }
 
   async settings(): Promise<PlatformSettingsView> {
-    const { signupOpen } = await this.db.run(readSettings);
-    return { signupOpen, emailEnabled: this.mailer.enabled };
+    return { ...(await this.db.run(readSettings)), emailEnabled: this.mailer.enabled };
   }
 
   async updateSettings(
     auth: PlatformAuth,
-    { signupOpen }: PlatformSettings,
+    input: PlatformSettings,
     client: ClientInfo,
   ): Promise<PlatformSettingsView> {
     await this.db.run(async (tx) => {
-      await tx.update(platformSettings).set({ signupOpen, updatedAt: new Date() });
+      if (input.defaultPlanId) {
+        const [plan] = await tx.select().from(plans).where(eq(plans.id, input.defaultPlanId));
+        if (!plan) throw planNotFound();
+      }
+      await tx.update(platformSettings).set({ ...input, updatedAt: new Date() });
       await this.audit.record(tx, client, {
         action: 'settings.updated',
         actor: actor(auth),
-        details: { signupOpen },
+        details: { ...input },
       });
     });
-    return { signupOpen, emailEnabled: this.mailer.enabled };
+    return { ...input, emailEnabled: this.mailer.enabled };
   }
 
   /** Remembers the request and emails a link. Nothing is created until the link is used. */
@@ -163,5 +167,6 @@ export class SignupService implements OnModuleInit {
 
 async function readSettings(tx: PlatformTransaction): Promise<PlatformSettings> {
   const [row] = await tx.select().from(platformSettings);
-  return { signupOpen: row?.signupOpen ?? false };
+  const { signupOpen, defaultPlanId, trialDays, graceDays } = row!;
+  return { signupOpen, defaultPlanId, trialDays, graceDays };
 }

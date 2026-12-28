@@ -8,11 +8,13 @@ import { AssessmentsModule } from './modules/assessments/index.js';
 import { ClassesModule } from './modules/classes/index.js';
 import { CoursesModule } from './modules/courses/index.js';
 import { FilesModule } from './modules/files/index.js';
+import { FinanceModule } from './modules/finance/index.js';
 import { HealthModule } from './modules/health/index.js';
 import { IdentityModule } from './modules/identity/index.js';
 import { JobsModule } from './modules/jobs/index.js';
 import { MailModule } from './modules/mail/index.js';
 import { OrganizationModule } from './modules/organization/index.js';
+import { PlansModule } from './modules/plans/index.js';
 import { PlatformModule } from './modules/platform/index.js';
 import { TenancyModule } from './modules/tenancy/index.js';
 
@@ -32,6 +34,7 @@ export class AppModule {
         DatabaseModule,
         TenancyModule,
         JobsModule,
+        PlansModule,
         MailModule,
         OrganizationModule,
         AuditModule,
@@ -41,6 +44,7 @@ export class AppModule {
         ClassesModule,
         AssessmentsModule,
         AnnouncementsModule,
+        FinanceModule,
         HealthModule,
         ...(config.TENANCY_MODE === 'multi' ? [PlatformModule] : []),
       ],

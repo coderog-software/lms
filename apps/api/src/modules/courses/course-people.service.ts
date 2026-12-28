@@ -20,6 +20,7 @@ import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { JobQueue } from '../jobs/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { CourseAccess, type CourseRow } from './course-access.js';
 
@@ -33,6 +34,7 @@ export class CoursePeople {
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(CourseAccess) private readonly access: CourseAccess,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(JobQueue) private readonly jobs: JobQueue,
   ) {}
 
   /** Students with their progress, newest account first. */
@@ -146,6 +148,7 @@ export class CoursePeople {
         set: { status: 'active', enrolledAt: new Date() },
         setWhere: eq(enrollments.status, 'removed'),
       });
+    await this.jobs.add(tx, 'finance.bill', { userIds: people.map(({ id }) => id) });
     for (const person of people) {
       await this.record(tx, auth, client, 'enrollment.added', person, course);
     }

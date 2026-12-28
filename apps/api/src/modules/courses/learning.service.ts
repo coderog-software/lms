@@ -20,6 +20,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { FileService } from '../files/index.js';
+import { JobQueue } from '../jobs/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { CourseAccess, courseNotFound, forbidden } from './course-access.js';
 import { readOutline } from './courses.service.js';
@@ -32,6 +33,7 @@ export class LearningService {
     @Inject(CourseAccess) private readonly access: CourseAccess,
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(JobQueue) private readonly jobs: JobQueue,
   ) {}
 
   async myCourses(auth: Auth): Promise<MyCourseList> {
@@ -147,6 +149,7 @@ export class LearningService {
         }
         return;
       }
+      await this.jobs.add(tx, 'finance.bill', { userIds: [auth.userId] });
       const person = { id: auth.userId, name: auth.displayName };
       await this.audit.record(tx, client, {
         action: 'enrollment.added',

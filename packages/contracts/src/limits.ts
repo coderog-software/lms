@@ -14,6 +14,10 @@ export const MAX_SUBMISSION_FILES = 10;
 /** How often an exam saves, on average. */
 export const SAVE_EVERY_SECONDS = 30;
 
+/** What a plan of the platform can switch on or off for an organization. */
+export const FEATURES = ['assessments', 'finance', 'online_payments'] as const;
+export const MAX_SLIP_FILES = 3;
+
 export const LOGO_MAX_BYTES = 256 * 1024;
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 

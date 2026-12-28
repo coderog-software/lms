@@ -13,6 +13,7 @@ import { files } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { JobQueue } from '../jobs/index.js';
+import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { matchesType, opensInline } from './file-type.js';
 import { FILE_STORAGE, type FileStorage, storageKey, WrongSizeError } from './storage.js';
@@ -20,7 +21,7 @@ import { FILE_STORAGE, type FileStorage, storageKey, WrongSizeError } from './st
 type FileRow = typeof files.$inferSelect;
 const MEGABYTE = 1024 * 1024;
 
-export type FileOwner = 'lesson' | 'assessment' | 'submission';
+export type FileOwner = 'lesson' | 'assessment' | 'submission' | 'payment';
 
 /** What another module says about the files of its things. Both throw when I may not. */
 export interface FileRules {
@@ -35,13 +36,14 @@ const COLUMN = {
   lesson: files.lessonId,
   assessment: files.assessmentId,
   submission: files.submissionId,
+  payment: files.paymentId,
 };
-const ownerOf = (row: FileRow): [FileOwner, string] =>
-  row.lessonId
-    ? ['lesson', row.lessonId]
-    : row.assessmentId
-      ? ['assessment', row.assessmentId]
-      : ['submission', row.submissionId!];
+function ownerOf(row: FileRow): [FileOwner, string] {
+  if (row.lessonId) return ['lesson', row.lessonId];
+  if (row.assessmentId) return ['assessment', row.assessmentId];
+  if (row.submissionId) return ['submission', row.submissionId];
+  return ['payment', row.paymentId!];
+}
 
 /**
  * Uploaded files. An upload has three steps: ask for a place, send the content there, and report
@@ -56,6 +58,7 @@ export class FileService {
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(FILE_STORAGE) private readonly storage: FileStorage,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(PlanReader) private readonly plans: PlanReader,
   ) {}
 
   /** Called once by the module that has these things, when the server starts. */
@@ -82,15 +85,19 @@ export class FileService {
     const row = await this.db.run(async (tx) => {
       const rules = this.rulesOf(owner);
       await rules.write(tx, auth, ownerId);
+      // Students can go on with their work and their payments when the plan has ended.
+      if (owner === 'lesson' || owner === 'assessment') await this.plans.requireActive(tx);
       await this.removeUnfinished(tx);
       // Uploads of one tenant wait here for each other, so together they cannot pass the limit.
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${currentTenant().id}, 6))`,
       );
+      const { maxStorageMb } = await this.plans.read(tx);
+      const allowed = (maxStorageMb ?? this.config.TENANT_STORAGE_GB * 1024) * MEGABYTE;
       const [used] = await tx
         .select({ bytes: sql<string>`coalesce(sum(${files.size}), 0)` })
         .from(files);
-      if (Number(used!.bytes) + size > this.config.TENANT_STORAGE_GB * 1024 * MEGABYTE) {
+      if (Number(used!.bytes) + size > allowed) {
         throw new ProblemException(409, 'storage_full', 'There is no space left for files');
       }
       if (rules.max !== undefined) {

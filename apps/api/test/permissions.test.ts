@@ -41,6 +41,10 @@ const COURSE_CREATORS: PresetRoleKey[] = [
 
 const ANNOUNCERS: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'academic_coordinator'];
 
+const MONEY: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'accountant'];
+const MONEY_SETTINGS: PresetRoleKey[] = [...OWNER_ADMIN, 'accountant'];
+const REASON = { reason: 'A test' };
+
 /**
  * Written out by hand on purpose: if the code gives a role more or less than this, a test fails.
  * Requests are harmless or aimed at a record that does not exist, so an allowed call answers with
@@ -104,6 +108,42 @@ const MATRIX: [
   ['see guardians', 'GET', `/users/${NOBODY}/guardians`, MANAGERS],
   ['add a guardian', 'PUT', `/users/${NOBODY}/guardians/${NOBODY}`, MANAGERS],
   ['remove a guardian', 'DELETE', `/users/${NOBODY}/guardians/${NOBODY}`, MANAGERS],
+  ['see the plan', 'GET', '/organization/plan', OWNER_ADMIN],
+  ['see the totals of money', 'GET', '/finance/overview', MONEY],
+  ['see who to bill', 'GET', '/finance/students', MONEY],
+  ['see what a student owes', 'GET', `/finance/students/${NOBODY}`, MONEY],
+  [
+    'give a scholarship',
+    'PUT',
+    `/finance/students/${NOBODY}/scholarship`,
+    MONEY,
+    { percent: 5000 },
+  ],
+  ['end a scholarship', 'DELETE', `/finance/students/${NOBODY}/scholarship`, MONEY],
+  ['see what can have a fee', 'GET', '/finance/billable', MONEY],
+  ['see fees', 'GET', '/fees', MONEY],
+  ['set a fee', 'POST', '/fees', MONEY, {}],
+  ['change a fee', 'PATCH', `/fees/${NOBODY}`, MONEY, { active: false }],
+  ['see coupons', 'GET', '/coupons', MONEY],
+  ['add a coupon', 'POST', '/coupons', MONEY, {}],
+  ['change a coupon', 'PATCH', `/coupons/${NOBODY}`, MONEY, { active: false }],
+  ['see invoices', 'GET', '/invoices', MONEY],
+  ['write an invoice', 'POST', '/invoices', MONEY, {}],
+  ['see an invoice', 'GET', `/invoices/${NOBODY}`, MONEY],
+  ['use a coupon for a student', 'POST', `/invoices/${NOBODY}/coupon`, MONEY, { code: 'ABC' }],
+  ['credit an invoice', 'POST', `/invoices/${NOBODY}/credit`, MONEY, { amount: 1, ...REASON }],
+  ['cancel an invoice', 'POST', `/invoices/${NOBODY}/void`, MONEY, REASON],
+  ['see payments', 'GET', '/payments', MONEY],
+  ['record a payment', 'POST', '/payments', MONEY, {}],
+  ['see a payment', 'GET', `/payments/${NOBODY}`, MONEY],
+  ['approve a slip', 'POST', `/payments/${NOBODY}/approve`, MONEY, { amount: 1 }],
+  ['reject a slip', 'POST', `/payments/${NOBODY}/reject`, MONEY, REASON],
+  ['refund a payment', 'POST', `/payments/${NOBODY}/refunds`, MONEY, {}],
+  ['use what is left of a payment', 'POST', `/payments/${NOBODY}/allocations`, MONEY, {}],
+  ['see the money settings', 'GET', '/finance/settings', MONEY_SETTINGS],
+  ['change the money settings', 'PUT', '/finance/settings', MONEY_SETTINGS, {}],
+  ['see the payment service', 'GET', '/finance/gateways/payhere', MONEY_SETTINGS],
+  ['change the payment service', 'PUT', '/finance/gateways/payhere', MONEY_SETTINGS, {}],
   ['see the courses they run', 'GET', '/courses', PRESET_ROLE_KEYS],
   ['see the courses they learn', 'GET', '/learning/courses', PRESET_ROLE_KEYS],
   ['see their own session', 'GET', '/auth/session', PRESET_ROLE_KEYS],
@@ -140,6 +180,7 @@ describe('every route', () => {
     'POST /api/v1/auth/password',
     'POST /api/v1/auth/password-reset',
     'POST /api/v1/auth/two-factor',
+    'POST /api/v1/payments/notify/:gateway',
     'POST /api/v1/platform/auth/login',
     'POST /api/v1/platform/auth/password',
     'POST /api/v1/platform/auth/two-factor',

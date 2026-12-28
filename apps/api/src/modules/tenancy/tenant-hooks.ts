@@ -16,6 +16,8 @@ declare module 'fastify' {
 
 /** Paths that are the same for everyone: checks, and the interface's own scripts and styles. */
 const isTenantFree = (url: string) => /^\/(health|internal|assets)\//.test(url);
+/** Money that was on its way is still counted when the site is closed. */
+const isPaymentNotice = (url: string) => /^\/api\/v1\/payments\/notify\//.test(url);
 const isPlatformApi = (url: string) => /^\/api\/v1\/platform(\/|$)/.test(url);
 
 /**
@@ -47,7 +49,7 @@ export function registerTenantHooks(
     const tenant = await resolver.resolve(host);
     const unavailable = !tenant
       ? 'tenant_not_found'
-      : tenant.status === 'active'
+      : tenant.status === 'active' || isPaymentNotice(url)
         ? null
         : 'tenant_suspended';
     if (unavailable) {

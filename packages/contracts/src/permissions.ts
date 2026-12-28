@@ -17,6 +17,9 @@ export const PERMISSIONS = [
   'courses.manage',
   'enrollments.manage',
   'announcements.publish',
+  'finance.read',
+  'finance.manage',
+  'finance.settings',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -28,6 +31,7 @@ export const TENANT_WIDE_PERMISSIONS: readonly Permission[] = [
   'security.manage',
   'roles.manage',
   'audit.read',
+  'finance.settings',
 ];
 
 interface PresetRole {
@@ -54,6 +58,8 @@ export const PRESET_ROLES = {
       'courses.manage',
       'enrollments.manage',
       'announcements.publish',
+      'finance.read',
+      'finance.manage',
     ],
     scope: 'any',
     staff: true,
@@ -73,7 +79,11 @@ export const PRESET_ROLES = {
   /** Teachers also run the courses they are named on, whatever their permissions are. */
   teacher: { permissions: ['courses.create'], scope: 'any', staff: true },
   assistant_teacher: { permissions: [], scope: 'any', staff: true },
-  accountant: { permissions: ['users.read'], scope: 'any', staff: true },
+  accountant: {
+    permissions: ['users.read', 'finance.read', 'finance.manage', 'finance.settings'],
+    scope: 'any',
+    staff: true,
+  },
   support_staff: {
     permissions: ['users.read', 'users.manage', 'roles.read', 'roles.assign', 'enrollments.manage'],
     scope: 'any',

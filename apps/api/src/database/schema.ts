@@ -218,10 +218,11 @@ export const files = pgTable('files', {
     .primaryKey()
     .default(sql`uuidv7()`),
   tenantId: uuid('tenant_id').notNull(),
-  /** Exactly one of these three is set. */
+  /** Exactly one of these four is set. */
   lessonId: uuid('lesson_id'),
   assessmentId: uuid('assessment_id'),
   submissionId: uuid('submission_id'),
+  paymentId: uuid('payment_id'),
   name: text('name').notNull(),
   mimeType: text('mime_type').notNull(),
   size: bigint('size', { mode: 'number' }).notNull(),
@@ -429,6 +430,162 @@ export const answers = pgTable('answers', {
   markedBy: uuid('marked_by'),
 });
 
+// --- Money ---------------------------------------------------------------------------
+
+/** Whole numbers of the smallest unit of a currency. */
+const money = (name: string) => bigint(name, { mode: 'number' });
+const currency = () => char('currency', { length: 3 });
+
+export const financeSettings = pgTable('finance_settings', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  invoicePrefix: text('invoice_prefix').notNull().default('INV-'),
+  invoiceDetails: text('invoice_details').notNull().default(''),
+  bankDetails: text('bank_details').notNull().default(''),
+  taxName: text('tax_name').notNull().default(''),
+  taxRate: integer('tax_rate').notNull().default(0),
+  lastInvoice: integer('last_invoice').notNull().default(0),
+  lastReceipt: integer('last_receipt').notNull().default(0),
+});
+
+export const gatewayAccounts = pgTable('gateway_accounts', {
+  tenantId: uuid('tenant_id').notNull(),
+  gateway: text('gateway').notNull(),
+  enabled: boolean('enabled').notNull(),
+  settings: jsonb('settings').$type<Record<string, unknown>>().notNull(),
+  secret: bytea('secret'),
+});
+
+export const fees = pgTable('fees', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  classId: uuid('class_id'),
+  name: text('name').notNull(),
+  schedule: text('schedule', { enum: ['once', 'monthly'] }).notNull(),
+  currency: currency().notNull(),
+  amount: money('amount').notNull(),
+  dueDays: smallint('due_days').notNull(),
+  taxRate: integer('tax_rate').notNull(),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on'),
+  active: boolean('active').notNull().default(true),
+});
+
+export const coupons = pgTable('coupons', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  code: text('code').notNull(),
+  percent: integer('percent'),
+  amount: money('amount'),
+  currency: currency(),
+  courseId: uuid('course_id'),
+  startsOn: date('starts_on'),
+  endsOn: date('ends_on'),
+  maxUses: integer('max_uses'),
+  uses: integer('uses').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+});
+
+export const scholarships = pgTable('scholarships', {
+  tenantId: uuid('tenant_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  percent: integer('percent').notNull(),
+  reason: text('reason').notNull(),
+  endsOn: date('ends_on'),
+});
+
+export const invoices = pgTable('invoices', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  prefix: text('prefix').notNull().default(''),
+  number: integer('number').notNull(),
+  studentId: uuid('student_id').notNull(),
+  orgUnitId: uuid('org_unit_id'),
+  feeId: uuid('fee_id'),
+  courseId: uuid('course_id'),
+  period: text('period').notNull().default(''),
+  currency: currency().notNull(),
+  subtotal: money('subtotal').notNull(),
+  discount: money('discount').notNull().default(0),
+  taxName: text('tax_name').notNull().default(''),
+  taxRate: integer('tax_rate').notNull().default(0),
+  tax: money('tax').notNull().default(0),
+  total: money('total')
+    .notNull()
+    .generatedAlwaysAs(sql``),
+  credited: money('credited').notNull().default(0),
+  paid: money('paid').notNull().default(0),
+  voidedAt: instant('voided_at'),
+  state: text('state', { enum: ['open', 'paid', 'void'] })
+    .notNull()
+    .generatedAlwaysAs(sql``),
+  issuedOn: date('issued_on').notNull(),
+  dueOn: date('due_on').notNull(),
+  note: text('note').notNull().default(''),
+  couponId: uuid('coupon_id'),
+});
+
+export const invoiceLines = pgTable('invoice_lines', {
+  tenantId: uuid('tenant_id').notNull(),
+  invoiceId: uuid('invoice_id').notNull(),
+  position: smallint('position').notNull(),
+  text: text('text').notNull(),
+  quantity: integer('quantity').notNull(),
+  unitAmount: money('unit_amount').notNull(),
+});
+
+export const payments = pgTable('payments', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  number: integer('number'),
+  studentId: uuid('student_id').notNull(),
+  orgUnitId: uuid('org_unit_id'),
+  method: text('method', { enum: ['cash', 'bank', 'card', 'other', 'online'] }).notNull(),
+  gateway: text('gateway'),
+  gatewayRef: text('gateway_ref'),
+  status: text('status', {
+    enum: ['pending', 'review', 'succeeded', 'failed', 'rejected'],
+  }).notNull(),
+  currency: currency().notNull(),
+  amount: money('amount').notNull(),
+  allocated: money('allocated').notNull().default(0),
+  refunded: money('refunded').notNull().default(0),
+  invoiceIds: uuid('invoice_ids').array().notNull().default([]),
+  paidOn: date('paid_on').notNull(),
+  reference: text('reference').notNull().default(''),
+  note: text('note').notNull().default(''),
+  createdBy: uuid('created_by'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const paymentAllocations = pgTable('payment_allocations', {
+  tenantId: uuid('tenant_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  invoiceId: uuid('invoice_id').notNull(),
+  amount: money('amount').notNull(),
+});
+
+export const refunds = pgTable('refunds', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  kind: text('kind', { enum: ['refund', 'chargeback'] }).notNull(),
+  amount: money('amount').notNull(),
+  reason: text('reason').notNull().default(''),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const gatewayMessages = pgTable('gateway_messages', {
+  tenantId: uuid('tenant_id').notNull(),
+  gateway: text('gateway').notNull(),
+  gatewayRef: text('gateway_ref').notNull(),
+  outcome: text('outcome', { enum: ['pending', 'succeeded', 'failed', 'chargeback'] }).notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  currency: text('currency').notNull(),
+  amount: money('amount').notNull(),
+  times: integer('times').notNull().default(1),
+});
+
 /** Platform tables. Only the platform module can reach them, through its own database role. */
 export const tenants = pgTable('tenants', {
   id: uuid('id')
@@ -442,6 +599,8 @@ export const tenants = pgTable('tenants', {
     .notNull()
     .default('active'),
   statusNote: text('status_note').notNull().default(''),
+  planId: uuid('plan_id'),
+  paidUntil: date('paid_until'),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
@@ -454,6 +613,9 @@ export const tenantDomains = pgTable('tenant_domains', {
 
 export const platformSettings = pgTable('platform_settings', {
   signupOpen: boolean('signup_open').notNull(),
+  defaultPlanId: uuid('default_plan_id'),
+  trialDays: integer('trial_days').notNull(),
+  graceDays: integer('grace_days').notNull(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
@@ -522,5 +684,27 @@ export const platformAuditLogs = pgTable('platform_audit_logs', {
   details: jsonb('details').$type<Record<string, unknown>>().notNull().default({}),
   ipAddress: text('ip_address'),
   requestId: text('request_id'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const plans = pgTable('plans', {
+  id: ownId(),
+  name: text('name').notNull(),
+  price: money('price').notNull(),
+  currency: currency().notNull(),
+  period: text('period', { enum: ['month', 'year'] }).notNull(),
+  maxPeople: integer('max_people'),
+  maxStorageMb: integer('max_storage_mb'),
+  features: text('features').array().notNull(),
+});
+
+export const planPayments = pgTable('plan_payments', {
+  id: ownId(),
+  orgId: uuid('org_id').notNull(),
+  planName: text('plan_name').notNull(),
+  paidUntil: date('paid_until'),
+  amount: money('amount').notNull(),
+  currency: currency().notNull(),
+  reference: text('reference').notNull(),
   createdAt: instant('created_at').notNull().defaultNow(),
 });

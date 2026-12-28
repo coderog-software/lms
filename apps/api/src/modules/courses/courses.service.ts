@@ -29,6 +29,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { FileService } from '../files/index.js';
+import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import {
   CourseAccess,
@@ -51,6 +52,7 @@ export class CoursesService {
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PlanReader) private readonly plans: PlanReader,
   ) {}
 
   /** For visitors. */
@@ -121,6 +123,7 @@ export class CoursesService {
   async create(auth: Auth, input: NewCourse, client: ClientInfo): Promise<CourseDetail> {
     if (!reaches(auth, 'courses.create', input.orgUnitId)) throw forbidden();
     return this.db.run(async (tx) => {
+      await this.plans.requireActive(tx);
       const tenantId = currentTenant().id;
       await this.checkUnit(tx, input.orgUnitId);
       const [course] = await tx

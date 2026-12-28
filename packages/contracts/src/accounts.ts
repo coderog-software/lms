@@ -271,6 +271,22 @@ export const AUDIT_ACTIONS = [
   'assessment.deleted',
   'submission.marked',
   'submission.extended',
+  'fee.created',
+  'fee.updated',
+  'coupon.created',
+  'coupon.updated',
+  'scholarship.given',
+  'scholarship.ended',
+  'invoice.created',
+  'invoice.credited',
+  'invoice.voided',
+  'payment.recorded',
+  'payment.approved',
+  'payment.rejected',
+  'payment.refunded',
+  'payment.allocated',
+  'finance.settings_updated',
+  'finance.gateway_updated',
 ] as const;
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof auditActionSchema>;

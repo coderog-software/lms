@@ -11,7 +11,7 @@ import type {
 } from '@coderog/contracts';
 import { and, asc, count, desc, eq, gt, ilike, inArray, lt, or, sql } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
-import { tenantDomains, tenants, userTokens } from '../../database/schema.js';
+import { platformSettings, tenantDomains, tenants, userTokens } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import { hashToken, newToken } from '../identity/index.js';
@@ -161,6 +161,16 @@ export class OrganizationsService {
       },
     });
     if (!created?.ownerId) throw slugTaken();
+    const [settings] = await tx.select().from(platformSettings);
+    if (settings?.defaultPlanId) {
+      await tx
+        .update(tenants)
+        .set({
+          planId: settings.defaultPlanId,
+          paidUntil: sql`current_date + ${settings.trialDays}::int`,
+        })
+        .where(eq(tenants.id, created.tenantId));
+    }
     this.resolver.forgetHost(`${input.slug}.${this.config.BASE_DOMAIN}`);
     return { tenantId: created.tenantId, ownerId: created.ownerId };
   }

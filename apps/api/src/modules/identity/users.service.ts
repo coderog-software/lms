@@ -27,6 +27,7 @@ import { type Auth, contains, presetPermissions } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { Mailer } from '../mail/index.js';
 import type { OrgUnitSummary } from '../organization/index.js';
+import { PlanReader } from '../plans/index.js';
 import {
   currentTenant,
   PublicAddress,
@@ -59,6 +60,7 @@ export class UsersService {
     @Inject(PublicAddress) private readonly address: PublicAddress,
     @Inject(Mailer) private readonly mailer: Mailer,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PlanReader) private readonly plans: PlanReader,
   ) {}
 
   async list(auth: Auth, { search, cursor, limit }: UserListQuery): Promise<UserList> {
@@ -146,6 +148,7 @@ export class UsersService {
   ): Promise<{ user: User; accessLink: AccessLink | null }> {
     return translateConflicts(
       this.db.run(async (tx) => {
+        await this.plans.requireRoomForPerson(tx);
         const units = await this.people.units(tx);
         const [row] = await tx
           .insert(users)
@@ -210,6 +213,7 @@ export class UsersService {
         }
         if (disabled !== undefined && disabled !== (row.status === 'disabled')) {
           const status = disabled ? 'disabled' : row.passwordHash ? 'active' : 'invited';
+          if (!disabled) await this.plans.requireRoomForPerson(tx);
           await tx.update(users).set({ status, updatedAt: new Date() }).where(eq(users.id, id));
           if (disabled) {
             await tx.delete(userTokens).where(eq(userTokens.userId, id));

@@ -13,6 +13,8 @@ import {
 import { PlatformDb } from './platform-db.js';
 import { PlatformGuard } from './platform.guard.js';
 import { SignupService } from './signup.service.js';
+import { SubscriptionsController } from './subscriptions.controller.js';
+import { SubscriptionsService } from './subscriptions.service.js';
 
 /** Only loaded in multi mode. A server for one organization has no platform to administer. */
 @Module({
@@ -21,6 +23,7 @@ import { SignupService } from './signup.service.js';
     SignupController,
     OrganizationsController,
     AdministrationController,
+    SubscriptionsController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: PlatformGuard },
@@ -30,6 +33,7 @@ import { SignupService } from './signup.service.js';
     PlatformAuthService,
     PlatformDb,
     SignupService,
+    SubscriptionsService,
   ],
 })
 export class PlatformModule {}

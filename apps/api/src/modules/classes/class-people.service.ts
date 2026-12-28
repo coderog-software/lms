@@ -12,6 +12,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { CourseAccess, CoursePeople, forbidden, matchesPerson } from '../courses/index.js';
+import { JobQueue } from '../jobs/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { attendanceCounts } from './attendance-counts.js';
 import { ClassAccess, type ClassRow } from './class-access.js';
@@ -27,6 +28,7 @@ export class ClassPeople {
     @Inject(CourseAccess) private readonly courseAccess: CourseAccess,
     @Inject(CoursePeople) private readonly coursePeople: CoursePeople,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(JobQueue) private readonly jobs: JobQueue,
   ) {}
 
   async students(
@@ -146,6 +148,9 @@ export class ClassPeople {
         )
         .onConflictDoNothing()
         .returning({ id: classStudents.userId });
+      if (added.length > 0) {
+        await this.jobs.add(tx, 'finance.bill', { userIds: added.map(({ id }) => id) });
+      }
       const people = await this.names(
         tx,
         added.map(({ id }) => id),

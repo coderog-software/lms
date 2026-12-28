@@ -142,7 +142,15 @@ export const newPlatformAdminResultSchema = z.object({
 });
 export type NewPlatformAdminResult = z.infer<typeof newPlatformAdminResultSchema>;
 
-export const platformSettingsSchema = z.object({ signupOpen: z.boolean() });
+export const platformSettingsSchema = z.object({
+  signupOpen: z.boolean(),
+  /** What a new organization starts with. Null: everything, without limits. */
+  defaultPlanId: z.uuid().nullable(),
+  /** How long a new organization can use that plan before it has to pay. */
+  trialDays: z.number().int().min(0).max(730),
+  /** How long an organization can go on after its last paid day. */
+  graceDays: z.number().int().min(0).max(365),
+});
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
 /** Sign-up also needs email, to confirm each address. */
 export const platformSettingsViewSchema = platformSettingsSchema.extend({
@@ -166,6 +174,10 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'admin.access_link_created',
   'admin.two_factor_reset',
   'settings.updated',
+  'plan.created',
+  'plan.updated',
+  'plan.deleted',
+  'subscription.changed',
 ] as const;
 export const platformAuditActionSchema = z.enum(PLATFORM_AUDIT_ACTIONS);
 export type PlatformAuditAction = z.infer<typeof platformAuditActionSchema>;

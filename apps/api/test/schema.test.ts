@@ -5,6 +5,8 @@ import { APP_URL, OWNER_URL, PLATFORM_URL, tenantId, withClient } from './suppor
 const PLATFORM_TABLES = [
   'cells',
   'jobs',
+  'plan_payments',
+  'plans',
   'platform_admins',
   'platform_audit_logs',
   'platform_rate_limits',
@@ -99,6 +101,7 @@ describe('database rules', () => {
         'invited_people',
         'branches',
         'last_login_at',
+        'storage_bytes',
       ]);
       // The count puts the previous tenant back.
       const other = await tenantId('nimali');

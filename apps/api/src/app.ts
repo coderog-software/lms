@@ -14,6 +14,7 @@ import { registerSameOriginCheck } from './http/same-origin.js';
 import { registerWeb } from './http/web.js';
 import { SiteService } from './modules/organization/index.js';
 import { SignupService } from './modules/platform/index.js';
+import { PAYMENT_ORIGINS } from './modules/finance/index.js';
 import { registerTenantHooks, TenantResolver } from './modules/tenancy/index.js';
 
 /** Builds the application without opening a port. Tests and the server share this. */
@@ -56,6 +57,8 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
         mediaSrc: ["'self'", ...storage],
         imgSrc: ["'self'", 'data:', 'https:', ...storage],
         frameAncestors: ["'self'"],
+        // The payment page of a gateway opens through a form.
+        formAction: ["'self'", ...PAYMENT_ORIGINS],
         // Plain http is normal on a local network or while developing.
         upgradeInsecureRequests: null,
       },
