@@ -1,5 +1,5 @@
 import type {
-  CandidateList,
+  ClassSummary,
   CourseDetail,
   CoursePlaces,
   CourseStudent,
@@ -9,10 +9,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api';
+import { ClassList } from '../components/ClassList';
 import { CourseFields, CoursePlace } from '../components/CourseFields';
 import { CourseOutline } from '../components/CourseOutline';
 import { CourseProgress } from '../components/CourseProgress';
-import { PeoplePicker } from '../components/PeoplePicker';
+import { PersonList } from '../components/PersonList';
 import {
   Button,
   buttonStyle,
@@ -49,6 +50,7 @@ export default function Course() {
     <Page key="ready" title={course.title}>
       <State course={course} onChange={setData} />
       {course.can.edit && <CourseOutline course={course} onChange={setData} />}
+      <Classes course={course} />
       <Students course={course} />
       <Teachers course={course} reload={reload} />
       {course.can.edit && <Settings course={course} onChange={setData} />}
@@ -104,106 +106,62 @@ function State({ course, onChange }: Props) {
   );
 }
 
+function Classes({ course }: { course: CourseDetail }) {
+  const { t } = useTranslation();
+  const list = useMore<ClassSummary>(`/classes?courseId=${course.id}`);
+  return (
+    <Card title={t('classes')}>
+      <ClassList list={list} empty={t('noClasses')} />
+      {course.can.edit && course.status !== 'archived' && (
+        <div className="mt-4">
+          <Link to={`/courses/${course.id}/classes/new`} className={buttonStyle('plain')}>
+            {t('addClass')}
+          </Link>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function Students({ course }: { course: CourseDetail }) {
   const { t } = useTranslation();
-  const [adding, setAdding] = useState(false);
   const path = `/courses/${course.id}/students`;
   const list = useMore<CourseStudent>(`${path}?`);
   const { data, error, reload } = list;
-  const remove = useAction(async (id: string) => {
-    await api('DELETE', `${path}/${id}`);
-    reload();
-  });
   return (
     <Card title={t('students')}>
-      {!data ? (
-        <LoadState error={error} reload={reload} />
-      ) : data.items.length === 0 ? (
-        <p>{t('noStudents')}</p>
+      {data ? (
+        <PersonList
+          people={data.items}
+          path={path}
+          candidates={course.can.enroll ? `/courses/${course.id}/candidates?kind=student` : null}
+          labels={{ none: t('noStudents'), add: t('addStudents') }}
+          onAdd={(id) => api('POST', path, { userIds: [id] })}
+          reload={reload}
+        >
+          {(student) => <CourseProgress done={student.completed} total={student.lessons} />}
+        </PersonList>
       ) : (
-        <ul className="divide-y divide-slate-200">
-          {data.items.map((student) => (
-            <li key={student.id} className="py-3">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="min-w-0 break-words">
-                  <bdi className="font-medium">{student.displayName}</bdi>{' '}
-                  <bdi className="text-sm text-slate-600">{student.contact}</bdi>
-                </span>
-                {course.can.enroll && (
-                  <ConfirmButton
-                    label={t('remove')}
-                    busy={remove.busy}
-                    onConfirm={() => void remove.run(student.id)}
-                  />
-                )}
-              </div>
-              <CourseProgress done={student.completed} total={student.lessons} />
-            </li>
-          ))}
-        </ul>
+        <LoadState error={error} reload={reload} />
       )}
       <More list={list} />
-      <ErrorMessage error={remove.error} />
-      {course.can.enroll &&
-        (adding ? (
-          <PeoplePicker<CandidateList>
-            path={(search) => `/courses/${course.id}/candidates?kind=student&search=${search}`}
-            choices={({ items }) => items}
-            onAdd={async (id) => {
-              await api('POST', path, { userIds: [id] });
-              reload();
-            }}
-          />
-        ) : (
-          <div className="mt-3">
-            <Button onClick={() => setAdding(true)}>{t('addStudents')}</Button>
-          </div>
-        ))}
     </Card>
   );
 }
 
 function Teachers({ course, reload }: { course: CourseDetail; reload: () => void }) {
   const { t } = useTranslation();
-  const [adding, setAdding] = useState(false);
   const path = `/courses/${course.id}/teachers`;
-  const remove = useAction(async (id: string) => {
-    await api('DELETE', `${path}/${id}`);
-    reload();
-  });
   return (
     <Card title={t('teachers')}>
-      {course.teachers.length === 0 && <p>{t('noTeachers')}</p>}
-      <ul className="divide-y divide-slate-200">
-        {course.teachers.map((teacher) => (
-          <li key={teacher.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-            <bdi>{teacher.displayName}</bdi>
-            {course.can.manage && (
-              <ConfirmButton
-                label={t('remove')}
-                busy={remove.busy}
-                onConfirm={() => void remove.run(teacher.id)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-      <ErrorMessage error={remove.error} />
-      {course.can.manage &&
-        (adding ? (
-          <PeoplePicker<CandidateList>
-            path={(search) => `/courses/${course.id}/candidates?kind=teacher&search=${search}`}
-            choices={({ items }) => items}
-            onAdd={async (id) => {
-              await api('PUT', `${path}/${id}`);
-              reload();
-            }}
-          />
-        ) : (
-          <div className="mt-3">
-            <Button onClick={() => setAdding(true)}>{t('addTeachers')}</Button>
-          </div>
-        ))}
+      <PersonList
+        people={course.teachers}
+        path={path}
+        candidates={course.can.manage ? `/courses/${course.id}/candidates?kind=teacher` : null}
+        labels={{ none: t('noTeachers'), add: t('addTeachers') }}
+        onAdd={(id) => api('PUT', `${path}/${id}`)}
+        reload={reload}
+      />
     </Card>
   );
 }

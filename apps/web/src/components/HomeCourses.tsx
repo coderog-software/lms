@@ -10,6 +10,7 @@ import { Link, useNavigate } from 'react-router';
 import { api } from '../api';
 import { useAction, useLoad } from '../hooks';
 import { CourseProgress } from './CourseProgress';
+import { MyClasses, NextSessions } from './HomeClasses';
 import { Button, ErrorMessage, LoadState } from './ui';
 
 const LIST = 'mt-3 grid gap-4 sm:grid-cols-2';
@@ -82,6 +83,8 @@ export function Children() {
             </h3>
             {child.courses.length === 0 && <p className="mt-2">{t('noCourses')}</p>}
             <CourseCards courses={child.courses} />
+            <NextSessions child={child.id} />
+            <MyClasses child={child.id} />
           </section>
         ))
       )}

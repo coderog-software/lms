@@ -4,6 +4,7 @@ import pg from 'pg';
 import { z } from 'zod';
 import { migrate } from '../database/migrate.js';
 import { newPassword, inviteOwner, invitePlatformAdmin, seedDemoPeople } from './people.js';
+import { seedDemoClasses } from './classes.js';
 import { seedDemoCourses } from './courses.js';
 import { createTenant, seedDemo, type NewTenant } from './tenants.js';
 
@@ -105,6 +106,7 @@ async function main(): Promise<void> {
       await seedDemo(client);
       await seedDemoPeople(client, password);
       await seedDemoCourses(client);
+      await seedDemoClasses(client);
       console.log(`Demo organizations are ready: nimali and brightpath
 Sign in as owner, admin, teacher, student and so on (each role's name). Password: ${password}`);
     }

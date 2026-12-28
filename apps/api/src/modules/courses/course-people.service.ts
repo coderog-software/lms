@@ -66,7 +66,7 @@ export class CoursePeople {
             eq(enrollments.status, 'active'),
             // Teachers see their whole class. The office sees its own students.
             can.edit ? undefined : this.access.peopleInReach(auth, 'enrollments.manage'),
-            matches(search),
+            matchesPerson(search),
             cursor ? lt(users.id, cursor) : undefined,
           ),
         )
@@ -106,7 +106,7 @@ export class CoursePeople {
       const items = await tx
         .select({ id: users.id, displayName: users.displayName, contact })
         .from(users)
-        .where(and(this.eligible(auth, kind), sql`NOT ${already}`, matches(search)))
+        .where(and(this.eligible(auth, kind), sql`NOT ${already}`, matchesPerson(search)))
         .orderBy(asc(users.displayName), asc(users.id))
         .limit(20);
       return { items };
@@ -116,22 +116,39 @@ export class CoursePeople {
   async enroll(auth: Auth, courseId: string, userIds: string[], client: ClientInfo): Promise<void> {
     await this.db.run(async (tx) => {
       const { course } = await this.access.forStaff(tx, auth, courseId, 'enroll', true);
-      if (course.status === 'archived') {
-        throw new ProblemException(409, 'course_archived', 'This course is archived');
-      }
-      const people = await this.checked(tx, auth, 'student', userIds);
-      await tx
-        .insert(enrollments)
-        .values(people.map(({ id }) => ({ tenantId: currentTenant().id, courseId, userId: id })))
-        .onConflictDoUpdate({
-          target: [enrollments.tenantId, enrollments.courseId, enrollments.userId],
-          set: { status: 'active', enrolledAt: new Date() },
-          setWhere: eq(enrollments.status, 'removed'),
-        });
-      for (const person of people) {
-        await this.record(tx, auth, client, 'enrollment.added', person, course);
-      }
+      await this.enrollIn(tx, auth, course, userIds, client);
     });
+  }
+
+  /** The caller has checked that this person may enroll students in the course. */
+  async enrollIn(
+    tx: TenantTransaction,
+    auth: Auth,
+    course: CourseRow,
+    userIds: string[],
+    client: ClientInfo,
+  ): Promise<void> {
+    if (course.status === 'archived') {
+      throw new ProblemException(409, 'course_archived', 'This course is archived');
+    }
+    const people = await this.checked(tx, auth, 'student', userIds);
+    await tx
+      .insert(enrollments)
+      .values(
+        people.map(({ id }) => ({
+          tenantId: currentTenant().id,
+          courseId: course.id,
+          userId: id,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: [enrollments.tenantId, enrollments.courseId, enrollments.userId],
+        set: { status: 'active', enrolledAt: new Date() },
+        setWhere: eq(enrollments.status, 'removed'),
+      });
+    for (const person of people) {
+      await this.record(tx, auth, client, 'enrollment.added', person, course);
+    }
   }
 
   async unenroll(auth: Auth, courseId: string, userId: string, client: ClientInfo): Promise<void> {
@@ -200,7 +217,7 @@ export class CoursePeople {
   }
 
   /** Everyone who may be added as this, within reach. */
-  private eligible(auth: Auth, kind: 'student' | 'teacher'): SQL | undefined {
+  eligible(auth: Auth, kind: 'student' | 'teacher'): SQL | undefined {
     const role =
       kind === 'student'
         ? eq(roleAssignments.preset, 'student')
@@ -215,7 +232,7 @@ export class CoursePeople {
     );
   }
 
-  private async checked(
+  async checked(
     tx: TenantTransaction,
     auth: Auth,
     kind: 'student' | 'teacher',
@@ -254,7 +271,8 @@ export class CoursePeople {
   }
 }
 
-function matches(search: string): SQL | undefined {
+/** Finds people by name, email address or username. */
+export function matchesPerson(search: string): SQL | undefined {
   if (!search) return undefined;
   const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
   return or(

@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { AssignmentName } from '../components/AssignmentName';
 import { Branches } from '../components/Branches';
 import { Children, MyCourses, PublicCourses } from '../components/HomeCourses';
+import { LatestAnnouncements, MyClasses, NextSessions } from '../components/HomeClasses';
 import { Card, LoadState, Page, Totals } from '../components/ui';
 import { useLoad } from '../hooks';
 import type { TextKey } from '../i18n';
@@ -20,8 +21,19 @@ export function Home() {
     return (
       <Page first title={t('hello', { name: member.user.displayName })}>
         {can('organization.manage') && !member.twoFactorSetupRequired && <Dashboard />}
+        {!member.twoFactorSetupRequired && (
+          <>
+            <LatestAnnouncements />
+            <NextSessions />
+          </>
+        )}
         {has('parent') && <Children />}
-        {has('student') && <MyCourses />}
+        {has('student') && (
+          <>
+            <MyClasses />
+            <MyCourses />
+          </>
+        )}
         <h2 className="mt-8 text-lg font-semibold">{t('yourRoles')}</h2>
         <ul className="mt-2 list-inside list-disc">
           {member.assignments.map((assignment) => (

@@ -39,6 +39,8 @@ const COURSE_CREATORS: PresetRoleKey[] = [
   'teacher',
 ];
 
+const ANNOUNCERS: PresetRoleKey[] = [...OWNER_ADMIN, 'branch_manager', 'academic_coordinator'];
+
 /**
  * Written out by hand on purpose: if the code gives a role more or less than this, a test fails.
  * Requests are harmless or aimed at a record that does not exist, so an allowed call answers with
@@ -96,6 +98,7 @@ const MATRIX: [
   ['delete a branch', 'DELETE', `/organization/units/${NOBODY}`, OWNER_ADMIN],
   ['see where to open a course', 'GET', '/courses/places', COURSE_CREATORS],
   ['open a course', 'POST', '/courses', COURSE_CREATORS, {}],
+  ['see where to announce', 'GET', '/announcements/places', ANNOUNCERS],
   ['see personal details', 'GET', `/users/${NOBODY}/profile`, MANAGERS],
   ['change personal details', 'PUT', `/users/${NOBODY}/profile`, MANAGERS, {}],
   ['see guardians', 'GET', `/users/${NOBODY}/guardians`, MANAGERS],

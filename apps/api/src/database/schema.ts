@@ -9,7 +9,9 @@ import {
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
+  time,
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
@@ -252,6 +254,93 @@ export const guardianships = pgTable('guardianships', {
   tenantId: uuid('tenant_id').notNull(),
   guardianId: uuid('guardian_id').notNull(),
   studentId: uuid('student_id').notNull(),
+});
+
+// --- Classes ----------------------------------------------------------------------
+
+const ownId = () =>
+  uuid('id')
+    .primaryKey()
+    .default(sql`uuidv7()`);
+
+export const classes = pgTable('classes', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+  orgUnitId: uuid('org_unit_id'),
+  name: text('name').notNull(),
+  status: text('status', { enum: ['active', 'ended'] })
+    .notNull()
+    .default('active'),
+  timeZone: text('time_zone').notNull(),
+  startsOn: date('starts_on').notNull(),
+  endsOn: date('ends_on'),
+  meetingKind: text('meeting_kind', { enum: ['none', 'jitsi', 'link'] })
+    .notNull()
+    .default('none'),
+  meetingUrl: text('meeting_url'),
+  meetingRoom: text('meeting_room'),
+  sessionsUntil: date('sessions_until'),
+  scheduledSince: instant('scheduled_since').notNull().defaultNow(),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const classTeachers = pgTable('class_teachers', {
+  tenantId: uuid('tenant_id').notNull(),
+  classId: uuid('class_id').notNull(),
+  userId: uuid('user_id').notNull(),
+});
+
+export const classStudents = pgTable('class_students', {
+  tenantId: uuid('tenant_id').notNull(),
+  classId: uuid('class_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  courseId: uuid('course_id').notNull(),
+});
+
+export const classSchedules = pgTable('class_schedules', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  classId: uuid('class_id').notNull(),
+  weekday: smallint('weekday').notNull(),
+  startTime: time('start_time').notNull(),
+  durationMinutes: smallint('duration_minutes').notNull(),
+});
+
+export const classSessions = pgTable('class_sessions', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  classId: uuid('class_id').notNull(),
+  scheduleId: uuid('schedule_id'),
+  occurrenceDate: date('occurrence_date'),
+  extra: boolean('extra').notNull().default(false),
+  startsAt: instant('starts_at').notNull(),
+  endsAt: instant('ends_at').notNull(),
+  status: text('status', { enum: ['scheduled', 'cancelled'] })
+    .notNull()
+    .default('scheduled'),
+  moved: boolean('moved').notNull().default(false),
+  note: text('note').notNull().default(''),
+});
+
+export const attendanceRecords = pgTable('attendance_records', {
+  tenantId: uuid('tenant_id').notNull(),
+  sessionId: uuid('session_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  status: text('status', { enum: ['present', 'late', 'absent', 'excused'] }).notNull(),
+  markedBy: uuid('marked_by'),
+  markedAt: instant('marked_at').notNull().defaultNow(),
+});
+
+export const announcements = pgTable('announcements', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  classId: uuid('class_id'),
+  orgUnitId: uuid('org_unit_id'),
+  authorId: uuid('author_id'),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
 });
 
 /** Platform tables. Only the platform module can reach them, through its own database role. */

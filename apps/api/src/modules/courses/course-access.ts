@@ -133,7 +133,7 @@ export class CourseAccess {
   }
 
   /** Being named on a course gives nothing to someone who is no longer staff. */
-  private teaches(auth: Auth): SQL<boolean> {
+  teaches(auth: Auth): SQL<boolean> {
     if (!isStaff(auth.info.assignments)) return sql<boolean>`false`;
     return sql<boolean>`EXISTS (SELECT 1 FROM ${courseTeachers} WHERE ${and(
       // Written with the table's name, which a query of one table would otherwise leave out.

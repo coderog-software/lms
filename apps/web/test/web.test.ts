@@ -10,7 +10,7 @@ import {
 } from '@coderog/contracts';
 import { describe, expect, it } from 'vitest';
 import { readableTextOn } from '../src/color';
-import { countries } from '../src/intl';
+import { addDays, countries, startOfWeek, wallClock, weekdays } from '../src/intl';
 import { moveLesson, moveModule } from '../src/outline';
 import { suggestSlug } from '../src/platform/slug';
 
@@ -51,7 +51,7 @@ describe('texts for values from the server', () => {
   });
 
   it('explain every error that people can meet', () => {
-    const code = ['courses', 'identity', 'organization', 'platform']
+    const code = ['announcements', 'classes', 'courses', 'identity', 'organization', 'platform']
       .map((module) => new URL(`../../api/src/modules/${module}/`, import.meta.url))
       .flatMap((dir) => readdirSync(dir).map((name) => readFileSync(new URL(name, dir), 'utf8')))
       .join('');
@@ -102,6 +102,32 @@ describe('countries', () => {
     expect(list.get('LK')).toBe('Sri Lanka');
     expect(list.size).toBeGreaterThan(230);
     for (const code of ['SU', 'UK', 'DD', 'EU', 'ZZ']) expect(list.has(code), code).toBe(false);
+  });
+});
+
+describe('dates and times', () => {
+  it('names the days from Monday', () => {
+    expect(weekdays('en')[0]).toEqual([1, 'Monday']);
+    expect(weekdays('ar')[6]).toEqual([7, 'الأحد']);
+  });
+
+  it.each([
+    ['Asia/Colombo', '2027-03-28', '05:45'],
+    ['Europe/London', '2027-03-28', '00:15'],
+    ['America/New_York', '2027-03-27', '20:15'],
+  ])('reads the clock in %s', (zone, date, time) => {
+    expect(wallClock('2027-03-28T00:15:00Z', zone)).toEqual({ date, time });
+  });
+
+  it('starts the week on Monday, also when the clocks change in it', () => {
+    for (const day of ['2027-03-22', '2027-03-25', '2027-03-28']) {
+      expect(wallClock(startOfWeek(day).toISOString())).toEqual({
+        date: '2027-03-22',
+        time: '00:00',
+      });
+    }
+    const next = addDays(startOfWeek('2027-03-28'), 7);
+    expect(wallClock(next.toISOString())).toEqual({ date: '2027-03-29', time: '00:00' });
   });
 });
 

@@ -49,6 +49,8 @@ apps/api/src/modules/
 ├── identity/       Signing in, sessions, people and roles
 ├── audit/          The activity log
 ├── courses/        Courses, lessons, enrollment and progress
+├── classes/        Classes, weekly timetables, attendance and online meetings
+├── announcements/  News for a class, a branch or everyone
 ├── files/          Where uploaded content is stored
 ├── jobs/           Background work
 ├── mail/           Sends email
@@ -66,7 +68,8 @@ it. A permission can be limited to a branch, so the service must also check _whe
 `auth.access`. See [Accounts and permissions](accounts.md).
 
 Teachers may change their own courses without any permission, so those routes only need a signed-in
-person and `CourseAccess` decides for each course. `courses.test.ts` lists who may do what.
+person and `CourseAccess` decides for each course. `courses.test.ts` lists who may do what. Classes work
+the same way, with `ClassAccess` and `classes.test.ts`.
 
 ## Uploaded files
 

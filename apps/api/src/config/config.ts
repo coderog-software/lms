@@ -54,6 +54,11 @@ const configSchema = addressSchema
     MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(5000).default(100),
     /** Space for the files of one organization. */
     TENANT_STORAGE_GB: z.coerce.number().min(0.001).max(1_000_000).default(5),
+    /** Rooms for classes that meet online. meet.jit.si asks the teacher to sign in there. */
+    JITSI_URL: z.url({ protocol: /^https?$/ }).default('https://meet.jit.si'),
+    /** For your own Jitsi server that only lets people in with a signed token. */
+    JITSI_APP_ID: z.string().default(''),
+    JITSI_APP_SECRET: z.string().default(''),
     /** Folder with the built web interface. Empty means API only. */
     WEB_ROOT: z.string().default(''),
   })

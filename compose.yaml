@@ -70,6 +70,9 @@ services:
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
       TENANT_STORAGE_GB: ${TENANT_STORAGE_GB:-5}
+      JITSI_URL: ${JITSI_URL:-https://meet.jit.si}
+      JITSI_APP_ID: ${JITSI_APP_ID:-}
+      JITSI_APP_SECRET: ${JITSI_APP_SECRET:-}
     # Uploaded files. The worker deletes the ones that are no longer needed.
     volumes: &files ['files:/data/files']
     ports: ['${HTTP_PORT:-3000}:3000']

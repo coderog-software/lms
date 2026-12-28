@@ -3,6 +3,8 @@ import { LoggerModule } from 'nestjs-pino';
 import { APP_CONFIG, type AppConfig } from './config/config.js';
 import { DatabaseModule } from './database/database.module.js';
 import { AuditModule } from './modules/audit/index.js';
+import { AnnouncementsModule } from './modules/announcements/index.js';
+import { ClassesModule } from './modules/classes/index.js';
 import { CoursesModule } from './modules/courses/index.js';
 import { FilesModule } from './modules/files/index.js';
 import { HealthModule } from './modules/health/index.js';
@@ -35,6 +37,8 @@ export class AppModule {
         IdentityModule,
         FilesModule,
         CoursesModule,
+        ClassesModule,
+        AnnouncementsModule,
         HealthModule,
         ...(config.TENANCY_MODE === 'multi' ? [PlatformModule] : []),
       ],

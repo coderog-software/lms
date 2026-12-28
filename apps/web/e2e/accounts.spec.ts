@@ -49,6 +49,9 @@ test('each person sees only the pages for their role', async ({ page }) => {
   await signIn(page, NETWORK, 'owner');
   await expect(title(page)).toHaveText('Hello, Amara Jayasinghe');
   await expect(menu).toHaveText([
+    'Timetable',
+    'Announcements',
+    'Classes',
     'Courses',
     'People',
     'Roles',
@@ -62,7 +65,7 @@ test('each person sees only the pages for their role', async ({ page }) => {
   await expect(menu).toHaveCount(0);
 
   await signIn(page, NETWORK, 'student');
-  await expect(menu).toHaveText(['My account']);
+  await expect(menu).toHaveText(['Timetable', 'Announcements', 'My account']);
   await page.goto(`${NETWORK}/people`);
   await expect(title(page)).toHaveText('Page not found');
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -155,6 +158,9 @@ for (const language of ['en', 'ar'] as const) {
     await expect(page.getByRole('navigation')).toBeVisible();
     for (const path of [
       '/',
+      '/timetable',
+      '/announcements',
+      '/classes',
       '/courses',
       '/courses/new',
       '/people',

@@ -1,6 +1,12 @@
 /** Shared by the interface and the server. No imports here, so the web page stays small. */
 export const PASSWORD_MIN_LENGTH = 10;
 
+export const ATTENDANCE_STATUSES = ['present', 'late', 'absent', 'excused'] as const;
+/** Teachers take attendance from this long before a lesson. */
+export const ATTENDANCE_MINUTES_BEFORE = 60;
+/** Students open the meeting from this long before a lesson. */
+export const JOIN_MINUTES_BEFORE = 15;
+
 export const LOGO_MAX_BYTES = 256 * 1024;
 export const LOGO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
 

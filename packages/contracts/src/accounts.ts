@@ -252,6 +252,20 @@ export const AUDIT_ACTIONS = [
   'course.teacher_removed',
   'enrollment.added',
   'enrollment.removed',
+  'class.created',
+  'class.updated',
+  'class.deleted',
+  'class.teacher_added',
+  'class.teacher_removed',
+  'class.student_added',
+  'class.student_removed',
+  'session.added',
+  'session.cancelled',
+  'session.restored',
+  'session.moved',
+  'session.deleted',
+  'announcement.published',
+  'announcement.deleted',
 ] as const;
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof auditActionSchema>;

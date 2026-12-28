@@ -22,5 +22,9 @@ import { LessonsService } from './lessons.service.js';
     LessonFiles,
     LessonsService,
   ],
+  exports: [CourseAccess, CoursePeople],
 })
 export class CoursesModule {}
+
+export { CourseAccess, type CourseRow, forbidden, reaches } from './course-access.js';
+export { CoursePeople, matchesPerson } from './course-people.service.js';

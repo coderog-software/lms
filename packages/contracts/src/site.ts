@@ -15,6 +15,8 @@ export type TenantType = z.infer<typeof tenantTypeSchema>;
 export const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a colour such as #1d4ed8');
 
 export const timeZoneSchema = z.string().refine((zone) => {
+  // A fixed offset such as +05:30 ignores clock changes, and PostgreSQL reads its sign the other way.
+  if (!/^[A-Za-z]/.test(zone)) return false;
   try {
     return Boolean(new Intl.DateTimeFormat('en', { timeZone: zone }));
   } catch {

@@ -16,6 +16,7 @@ export const PERMISSIONS = [
   'courses.create',
   'courses.manage',
   'enrollments.manage',
+  'announcements.publish',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -52,6 +53,7 @@ export const PRESET_ROLES = {
       'courses.create',
       'courses.manage',
       'enrollments.manage',
+      'announcements.publish',
     ],
     scope: 'any',
     staff: true,
@@ -63,6 +65,7 @@ export const PRESET_ROLES = {
       'courses.create',
       'courses.manage',
       'enrollments.manage',
+      'announcements.publish',
     ],
     scope: 'any',
     staff: true,
