@@ -59,4 +59,8 @@ jobs:
           E2E_PORT: '80'
           E2E_CLI: cd ../.. && docker compose run --rm -T migrate node dist/cli/main.js
       - if: failure()
-        run: docker compose logs --tail 100
+        name: Show what the pages looked like, and what the servers said
+        run: |
+          cat apps/web/test-results/*/error-context.md || true
+          docker compose logs app | grep -vE '"status":[23]' || true
+          docker compose logs --tail 100

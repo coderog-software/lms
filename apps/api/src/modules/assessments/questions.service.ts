@@ -186,8 +186,13 @@ export class QuestionsService {
       if (error instanceof ProblemException && error.getStatus() === 404) throw questionNotFound();
       throw error;
     }
-    // Read behind the lock, because someone else may just have changed it.
-    const [old] = await tx.select().from(questions).where(eq(questions.id, id)).for('update');
+    // Read behind the lock, because someone else may just have changed it. The weaker lock lets
+    // answers to this question be saved. A full one would block them while we wait for them.
+    const [old] = await tx
+      .select()
+      .from(questions)
+      .where(eq(questions.id, id))
+      .for('no key update');
     if (!old) throw questionNotFound();
     return { old, quiz };
   }

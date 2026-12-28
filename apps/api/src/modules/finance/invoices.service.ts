@@ -198,7 +198,7 @@ export class InvoicesService {
   ): Promise<InvoiceList> {
     return this.db.run(async (tx) => {
       const today = await this.access.today(tx);
-      const number = /(\d{1,9})$/.exec(search)?.[1];
+      const digits = /^\d{1,9}$/.test(search);
       const rows = await this.query(tx)
         .where(
           and(
@@ -208,7 +208,10 @@ export class InvoicesService {
             search
               ? or(
                   ilike(users.displayName, `%${search.replace(/[\\%_]/g, '\\$&')}%`),
-                  number ? eq(invoices.number, Number(number)) : undefined,
+                  digits
+                    ? eq(invoices.number, Number(search))
+                    : sql`lower(${invoices.prefix} || lpad(${invoices.number}::text,
+                        greatest(5, length(${invoices.number}::text)), '0')) = lower(${search})`,
                 )
               : undefined,
             cursor ? lt(invoices.id, cursor) : undefined,

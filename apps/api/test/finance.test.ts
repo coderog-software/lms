@@ -365,6 +365,11 @@ describe('invoices', () => {
         .items.map(({ id }) => id);
     expect(await find(`search=${person.username}`)).toEqual([old.id, made.id]);
     expect(await find(`search=${made.number}`)).toEqual([made.id]);
+    expect(await find(`search=${made.number.toLowerCase()}`)).toEqual([made.id]);
+    const digits = Number(/\d+$/.exec(made.number)![0]);
+    expect(await find(`search=${digits}`)).toContain(made.id);
+    // The digits at the end of a name are not the number of an invoice.
+    expect(await find(`search=nobody${digits}`)).toEqual([]);
     expect(await find(`studentId=${person.id}&show=overdue`)).toEqual([old.id]);
     const { items, nextCursor } = (
       await owner.call('GET', `/invoices?studentId=${person.id}&limit=1`)
