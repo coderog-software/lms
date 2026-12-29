@@ -82,9 +82,11 @@ test('a webhook shows what was sent', async ({ page }) => {
   await hook.getByRole('button', { name: 'Send a test' }).click();
   await expect(hook.getByText('A test is on its way.')).toBeVisible();
   await hook.getByRole('button', { name: 'What was sent' }).click();
+  // Payments of other tests can be in this list too.
+  const sent = hook.getByRole('listitem').filter({ hasText: 'Test ·' });
   await expect(async () => {
     await hook.getByRole('button', { name: 'Load again' }).click();
-    await expect(hook.getByText('There is no such address.')).toBeVisible({ timeout: 1000 });
+    await expect(sent).toContainText('There is no such address.', { timeout: 1000 });
   }).toPass({ timeout: 30_000 });
   await check(page);
   await confirm(page, hook, 'Delete');
