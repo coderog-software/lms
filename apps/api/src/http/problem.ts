@@ -1,6 +1,7 @@
 import { type ArgumentsHost, Catch, type ExceptionFilter, HttpException } from '@nestjs/common';
 import type { Problem } from '@coderog/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { isUnavailable } from '../database/connections.js';
 
 /** An expected failure. `code` is stable, so clients can translate it. */
 export class ProblemException extends HttpException {
@@ -21,6 +22,9 @@ export class ProblemException extends HttpException {
 export function toProblem(error: unknown, requestId: string): Problem {
   if (error instanceof ProblemException) {
     return { ...problem(error.getStatus(), error.code, error.message, requestId), ...error.extra };
+  }
+  if (isUnavailable(error)) {
+    return problem(503, 'database_unavailable', 'The database is unavailable', requestId);
   }
   const status =
     error instanceof HttpException
@@ -53,10 +57,16 @@ export class ProblemFilter implements ExceptionFilter {
 
 export function sendProblem(error: unknown, request: FastifyRequest, reply: FastifyReply): void {
   const body = toProblem(error, request.id);
-  if (body.status >= 500) request.log.error({ err: error }, 'Request failed');
+  if (body.code === 'database_unavailable') {
+    // Every request fails the same way then, so the log keeps to the reason.
+    request.log.error({ reason: reasonOf(error) }, 'The database is unavailable');
+  } else if (body.status >= 500) request.log.error({ err: error }, 'Request failed');
   if (body.retryAfterSeconds) reply.header('retry-after', body.retryAfterSeconds);
   void reply
     .status(body.status)
     .header('content-type', 'application/problem+json; charset=utf-8')
     .send(JSON.stringify(body));
 }
+
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? (error.cause ? reasonOf(error.cause) : error.message) : String(error);

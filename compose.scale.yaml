@@ -5,20 +5,29 @@ services:
     image: edoburu/pgbouncer:v1.26.2-p0
     restart: unless-stopped
     environment:
-      DB_HOST: db
-      DB_NAME: coderog
-      DB_USER: coderog_app
-      DB_PASSWORD: ${APP_PASSWORD}
+      DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@${DATABASE_HOST:-db:5432}/coderog
+      # require for a database that is reached over a network.
+      SERVER_TLS_SSLMODE: ${DATABASE_TLS:-prefer}
       AUTH_TYPE: scram-sha-256
       POOL_MODE: transaction
       DEFAULT_POOL_SIZE: ${DB_POOL_SIZE:-20}
       MAX_CLIENT_CONN: '1000'
+      # Notices within seconds that the database is gone, also when its machine just goes silent, and
+      # finds it again when a standby has taken over its name. The last one is in milliseconds.
+      DNS_MAX_TTL: '2'
+      SERVER_LOGIN_RETRY: '1'
+      SERVER_CONNECT_TIMEOUT: '3'
+      QUERY_WAIT_TIMEOUT: '10'
+      TCP_KEEPIDLE: '5'
+      TCP_KEEPINTVL: '2'
+      TCP_KEEPCNT: '3'
+      TCP_USER_TIMEOUT: '6000'
     healthcheck:
       test: [CMD, pg_isready, -h, 127.0.0.1]
       interval: 2s
       retries: 30
     depends_on:
-      db: { condition: service_healthy }
+      db: { condition: service_healthy, required: false }
   app:
     environment:
       DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@pooler:5432/coderog

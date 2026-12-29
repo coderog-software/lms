@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
+import { isUnavailable } from '../../database/connections.js';
 import { DatabasePool } from '../../database/database.module.js';
 import { runAsTenant, type Tenant } from '../tenancy/index.js';
 import type { JobPayloads, JobType } from './job-queue.js';
@@ -61,7 +62,10 @@ export class Worker {
         }
         worked = await this.runOne();
       } catch (error) {
-        this.log.error({ err: error }, 'The job queue is unavailable');
+        this.log.error(
+          isUnavailable(error) ? { reason: (error as Error).message } : { err: error },
+          'The job queue is unavailable',
+        );
       }
       if (!worked) await sleep(IDLE_MS, undefined, { signal }).catch(() => undefined);
     }

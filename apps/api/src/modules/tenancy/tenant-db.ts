@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { type Transaction, transaction } from '../../database/connections.js';
 import { DatabasePool } from '../../database/database.module.js';
 import { countQuery, currentTenant } from './tenant-context.js';
 
-export type TenantTransaction = Parameters<Parameters<NodePgDatabase['transaction']>[0]>[0];
+export type TenantTransaction = Transaction;
 
 /**
  * The only way for a module to reach tenant data.
@@ -17,12 +17,9 @@ export type TenantTransaction = Parameters<Parameters<NodePgDatabase['transactio
  */
 @Injectable()
 export class TenantDb {
-  private readonly db: NodePgDatabase;
   private readonly active = new AsyncLocalStorage<{ tenantId: string; tx: TenantTransaction }>();
 
-  constructor(@Inject(DatabasePool) { pool }: DatabasePool) {
-    this.db = drizzle(pool, { logger: { logQuery: countQuery } });
-  }
+  constructor(@Inject(DatabasePool) private readonly database: DatabasePool) {}
 
   async run<T>(work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
     const tenantId = currentTenant().id;
@@ -36,9 +33,13 @@ export class TenantDb {
       return work(open.tx);
     }
 
-    return this.db.transaction(async (tx) => {
-      await tx.execute(sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`);
-      return this.active.run({ tenantId, tx }, () => work(tx));
-    });
+    return transaction(
+      this.database.pool,
+      async (tx) => {
+        await tx.execute(sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`);
+        return this.active.run({ tenantId, tx }, () => work(tx));
+      },
+      { logger: { logQuery: countQuery } },
+    );
   }
 }

@@ -6,6 +6,7 @@ playwright-report/
 .env
 *.log
 storage/
+/backups/
 
 # Plugins of this installation. See docs/plugins.md.
 /plugins/*

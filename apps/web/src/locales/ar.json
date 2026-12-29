@@ -1064,6 +1064,7 @@
   "error.certificate_not_found": "لا توجد شهادة بهذا الرمز.",
   "error.person_not_in_course": "أحد الأشخاص لم يعد في هذه الدورة.",
   "error.export_too_large": "هذا أكثر مما يتسع له ملف واحد. اختر فترة أقصر.",
+  "error.database_unavailable": "الخدمة غير متاحة للحظات. حاول مرة أخرى بعد قليل.",
   "error.service_failed": "حدثت مشكلة لدى الخدمة الأخرى.",
   "error.assistant_off": "لا يوجد مساعد مشغّل.",
   "error.domain_of_platform": "هذا العنوان يخص المنصة. استخدم عنوانًا يخصك.",

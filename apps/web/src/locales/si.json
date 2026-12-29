@@ -1064,6 +1064,7 @@
   "error.certificate_not_found": "මෙම කේතය සහිත සහතිකයක් නැත.",
   "error.person_not_in_course": "යමෙක් තවදුරටත් මෙම පාඨමාලාවේ නැත.",
   "error.export_too_large": "මෙය එක් ගොනුවකට වැඩිය. කෙටි කාලයක් තෝරන්න.",
+  "error.database_unavailable": "සේවාව මොහොතකට ලබා ගත නොහැක. ටික වේලාවකින් නැවත උත්සාහ කරන්න.",
   "error.service_failed": "අනෙක් සේවාවේ ගැටලුවක් ඇති විය.",
   "error.assistant_off": "සහායකයෙකු සක්‍රිය කර නැත.",
   "error.domain_of_platform": "මෙම ලිපිනය වේදිකාවට අයත් වේ. ඔබේම එකක් භාවිත කරන්න.",

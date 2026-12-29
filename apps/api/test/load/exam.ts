@@ -21,6 +21,8 @@ const { values: options } = parseArgs({
     'start-window': { type: 'string', default: '60' },
     'save-every': { type: 'string', default: '30' },
     rounds: { type: 'string', default: '2' },
+    /** Tries again for a minute when the server has a problem, as the browser does. */
+    retry: { type: 'boolean', default: false },
   },
 });
 const STUDENTS = Number(options.students);
@@ -42,8 +44,29 @@ const times: Record<Kind, number[]> = { start: [], save: [], 'hand in': [] };
 const failures = new Map<string, number>();
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** When requests failed although they were tried again later. */
+const trouble = { first: 0, last: 0, requests: 0 };
+async function send(...request: Parameters<typeof sendOnce>): ReturnType<typeof sendOnce> {
+  const until = Date.now() + 60_000;
+  for (;;) {
+    const response = await sendOnce(...request).catch((error: Error) => error);
+    const failed = response instanceof Error || (response !== null && response.status >= 500);
+    if (failed) {
+      trouble.first ||= Date.now();
+      trouble.last = Date.now();
+      trouble.requests++;
+    }
+    if (failed && options.retry && Date.now() < until) {
+      await pause(500 + Math.random() * 1000);
+      continue;
+    }
+    if (response instanceof Error) throw response;
+    return response;
+  }
+}
+
 /** Null when the connection was lost on purpose. */
-function send(
+function sendOnce(
   student: Student,
   method: string,
   path: string,
@@ -273,6 +296,11 @@ try {
   await Promise.all(students.map((student) => takeExam(student, exam)));
   const { attempts, wrong } = await inDatabase((client) => check(client, tenant, exam, students));
   (['start', 'save', 'hand in'] as const).forEach(report);
+  if (options.retry) {
+    console.log(
+      `Tried again: ${trouble.requests} requests, during ${(trouble.last - trouble.first) / 1000} s`,
+    );
+  }
   console.log(`Failed requests: ${JSON.stringify(Object.fromEntries(failures))}`);
   console.log(`Attempts: ${attempts}. Attempts with a missing or wrong answer: ${wrong}`);
   if (failures.size > 0 || wrong > 0 || attempts !== STUDENTS) process.exitCode = 1;

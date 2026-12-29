@@ -1,0 +1,14 @@
+# Uses a database on another server instead of a container here. Set DATABASE_HOST in .env, such as
+# db.example.com:5432. See "A database on its own server" in docs/hosting.md.
+services:
+  db:
+    profiles: [not-used]
+  app:
+    sysctls: &network
+      # Gives up a connection after about 15 seconds without an answer. The usual 15 minutes would keep
+      # people waiting when the machine of the database stops.
+      net.ipv4.tcp_retries2: 5
+      net.ipv4.tcp_keepalive_intvl: 3
+      net.ipv4.tcp_keepalive_probes: 3
+  worker:
+    sysctls: *network

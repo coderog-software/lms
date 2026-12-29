@@ -24,7 +24,7 @@ services:
     image: coderog-lms
     build: .
     environment:
-      DATABASE_OWNER_URL: postgres://coderog_owner:${OWNER_PASSWORD}@db:5432/coderog
+      DATABASE_OWNER_URL: postgres://coderog_owner:${OWNER_PASSWORD}@${DATABASE_HOST:-db:5432}/coderog${DATABASE_OPTIONS:-}
       TENANCY_MODE: ${TENANCY_MODE:-single}
       BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
       PUBLIC_URL: &url ${PUBLIC_URL:-http://localhost:${HTTP_PORT:-3000}}
@@ -47,15 +47,16 @@ services:
         fi
     healthcheck: { disable: true }
     depends_on:
-      db: { condition: service_healthy }
+      # Not there with compose.database.yaml.
+      db: { condition: service_healthy, required: false }
 
   app:
     image: coderog-lms
     restart: unless-stopped
     environment: &app-environment
-      DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@db:5432/coderog
+      DATABASE_URL: postgres://coderog_app:${APP_PASSWORD}@${DATABASE_HOST:-db:5432}/coderog${DATABASE_OPTIONS:-}
       # Used in multi mode. Always direct, because the pooler only knows the other user.
-      DATABASE_PLATFORM_URL: postgres://coderog_platform:${PLATFORM_PASSWORD}@db:5432/coderog
+      DATABASE_PLATFORM_URL: postgres://coderog_platform:${PLATFORM_PASSWORD}@${DATABASE_HOST:-db:5432}/coderog${DATABASE_OPTIONS:-}
       PLATFORM_NAME: ${PLATFORM_NAME:-CodeROG LMS}
       TENANCY_MODE: ${TENANCY_MODE:-single}
       BASE_DOMAIN: ${BASE_DOMAIN:-localhost}

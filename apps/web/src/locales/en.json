@@ -1064,6 +1064,7 @@
   "error.certificate_not_found": "There is no certificate with this code.",
   "error.person_not_in_course": "Someone is not in this course any more.",
   "error.export_too_large": "This is too much for one file. Choose a shorter period.",
+  "error.database_unavailable": "The service is not available for a moment. Try again soon.",
   "error.service_failed": "The other service had a problem.",
   "error.assistant_off": "No assistant is turned on.",
   "error.domain_of_platform": "This address belongs to the platform. Use one of your own.",
