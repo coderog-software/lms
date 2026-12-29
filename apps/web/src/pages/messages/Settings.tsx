@@ -140,13 +140,17 @@ function Sms({ settings: { sms }, onChange }: Props) {
     setDone(false);
     setValues({ ...values, ...part });
   };
-  const { enabled, provider, userId, senderId, accountSid, sender } = values;
+  const { enabled, provider, userId, senderId, accountSid, sender, plugin } = values;
   const { run, ...state } = useAction(async () => {
     const saved = await api<MessageSettings>('PUT', '/message-settings/sms', {
       enabled,
       provider,
       secret,
-      ...(provider === 'notifylk' ? { userId, senderId } : { accountSid, sender }),
+      ...(provider === 'notifylk'
+        ? { userId, senderId }
+        : provider === 'twilio'
+          ? { accountSid, sender }
+          : { plugin }),
     });
     setValues(saved.sms);
     setSecret('');
@@ -174,16 +178,27 @@ function Sms({ settings: { sms }, onChange }: Props) {
         </div>
         <Select
           label={t('smsService')}
-          value={provider}
+          value={provider === 'plugin' ? `plugin:${plugin}` : provider}
           onChange={(event) => {
             setSecret('');
-            change({ provider: event.target.value as typeof provider });
+            const [kind, key = ''] = event.target.value.split(':');
+            change({ provider: kind as typeof provider, plugin: key });
           }}
         >
           <option value="notifylk">Notify.lk ({t('sriLanka')})</option>
           <option value="twilio">Twilio</option>
+          {sms.plugins.map(({ key, name }) => (
+            <option key={key} value={`plugin:${key}`}>
+              {name}
+            </option>
+          ))}
+          {provider === 'plugin' && !sms.plugins.some(({ key }) => key === plugin) && (
+            <option value={`plugin:${plugin}`}>{plugin}</option>
+          )}
         </Select>
-        {provider === 'notifylk' ? (
+        {provider === 'plugin' ? (
+          <p className="mt-3 text-sm text-slate-600">{t('smsPluginHint')}</p>
+        ) : provider === 'notifylk' ? (
           <>
             <Field label="User ID" {...text('userId')} maxLength={200} />
             <Field label="Sender ID" {...text('senderId')} maxLength={20} />
@@ -204,17 +219,19 @@ function Sms({ settings: { sms }, onChange }: Props) {
             />
           </>
         )}
-        <Secret
-          key={provider}
-          label={provider === 'notifylk' ? 'API key' : 'Auth token'}
-          kept={kept}
-          value={secret}
-          onChange={(value) => {
-            setDone(false);
-            setSecret(value);
-          }}
-          required={enabled}
-        />
+        {provider !== 'plugin' && (
+          <Secret
+            key={provider}
+            label={provider === 'notifylk' ? 'API key' : 'Auth token'}
+            kept={kept}
+            value={secret}
+            onChange={(value) => {
+              setDone(false);
+              setSecret(value);
+            }}
+            required={enabled}
+          />
+        )}
       </Form>
       <Success>{done && t('saved')}</Success>
     </Card>

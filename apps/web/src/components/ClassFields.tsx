@@ -1,6 +1,7 @@
-import type { Meeting, WeeklySlot } from '@coderog/contracts';
+import type { Meeting, MeetingProviderList, WeeklySlot } from '@coderog/contracts';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useLoad } from '../hooks';
 import { weekdays } from '../intl';
 import { TimeZoneSelect } from './choices';
 import { Button, Field, Select } from './ui';
@@ -151,7 +152,7 @@ export function TimeFields({
   );
 }
 
-const KINDS: Meeting['kind'][] = ['none', 'jitsi', 'link'];
+const KINDS = ['none', 'jitsi', 'link'] as const;
 
 function MeetingFields({
   value,
@@ -161,22 +162,45 @@ function MeetingFields({
   onChange: (value: Meeting) => void;
 }) {
   const { t } = useTranslation();
+  const providers = useLoad<MeetingProviderList>('/classes/meeting-providers').data?.items ?? [];
+  const chosen = value.kind === 'provider' ? value.provider : null;
+  // A service that was turned off since then stays visible for this class.
+  const off = chosen !== null && !providers.some(({ key }) => key === chosen);
   return (
     <>
       <Select
         label={t('meeting')}
-        value={value.kind}
+        value={chosen === null ? value.kind : `provider:${chosen}`}
         onChange={(event) => {
-          const kind = event.target.value as Meeting['kind'];
-          onChange(kind === 'link' ? { kind, url: '' } : { kind });
+          const [kind, provider] = event.target.value.split(':') as [Meeting['kind'], string];
+          if (kind === 'provider') onChange({ kind, provider, host: null });
+          else onChange(kind === 'link' ? { kind, url: '' } : { kind });
         }}
       >
+        {providers.map(({ key, name }) => (
+          <option key={key} value={`provider:${key}`}>
+            {t('meeting.provider', { name })}
+          </option>
+        ))}
+        {off && <option value={`provider:${chosen}`}>{chosen}</option>}
         {KINDS.map((kind) => (
           <option key={kind} value={kind}>
             {t(`meeting.${kind}`)}
           </option>
         ))}
       </Select>
+      {value.kind === 'provider' && providers.find(({ key }) => key === chosen)?.hosts && (
+        <Field
+          label={t('meetingHost')}
+          hint={t('meetingHostHint')}
+          type="email"
+          dir="ltr"
+          autoComplete="off"
+          value={value.host ?? ''}
+          onChange={(event) => onChange({ ...value, host: event.target.value || null })}
+          maxLength={254}
+        />
+      )}
       {value.kind === 'link' && (
         <Field
           label={t('meetingLink')}

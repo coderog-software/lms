@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import {
   AUDIT_ACTIONS,
   chooseLocale,
+  EVENT_TYPES,
+  FEATURES,
   LOCALES,
   PERMISSIONS,
   PLATFORM_AUDIT_ACTIONS,
@@ -46,6 +48,8 @@ describe('texts for values from the server', () => {
     ['role', PRESET_ROLE_KEYS],
     ['audit', AUDIT_ACTIONS],
     ['audit', PLATFORM_AUDIT_ACTIONS],
+    ['event', EVENT_TYPES],
+    ['feature', FEATURES],
   ])('name every %s', (group, values) => {
     expect(values.filter((value) => !english[`${group}.${value}`])).toEqual([]);
   });
@@ -54,6 +58,9 @@ describe('texts for values from the server', () => {
     const code = [
       'announcements',
       'assessments',
+      'domains',
+      'integrations',
+      'webhooks',
       'files',
       'finance',
       'messages',
@@ -78,7 +85,15 @@ describe('texts for values from the server', () => {
       ...code.matchAll(/^\s+\w+: \[\s*'([a-z_]+)',/gm),
     ].map((match) => match[1]!);
     expect(errors.length).toBeGreaterThan(20);
-    expect(errors.filter((error) => !english[`error.${error}`])).toEqual([]);
+    // Only programs that use an API key get these.
+    const forPrograms = [
+      'invalid_api_key',
+      'not_for_api_keys',
+      'api_key_read_only',
+      'too_many_requests',
+    ];
+    const missing = errors.filter((error) => !english[`error.${error}`]);
+    expect(missing.filter((error) => !forPrograms.includes(error))).toEqual([]);
   });
 });
 

@@ -226,6 +226,17 @@ describe('Zoom', () => {
       502,
       'service_failed',
     ]);
+    // The browser shows a page of its own, because it opens the lesson in a new tab.
+    const waiting = (await enter(owner, group.id)).raw.req.url!;
+    const shown = await app.inject({
+      url: waiting,
+      headers: { host: tenant.host, cookie: owner.cookie, 'sec-fetch-dest': 'document' },
+    });
+    const lesson = waiting.split('/').at(-2);
+    expect([shown.statusCode, shown.headers.location]).toEqual([
+      302,
+      `/meetings/${lesson}?problem=service_failed`,
+    ]);
     services(zoom);
     const fixed = await ok<ClassDetail>(owner.call('POST', `/classes/${group.id}/meeting`));
     expect(fixed.meetingState).toMatchObject({ ready: true, error: '' });

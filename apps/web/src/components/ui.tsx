@@ -228,6 +228,11 @@ export function ErrorMessage({ error }: { error: ApiError | null | undefined }) 
           {textFor('error', error.code, 'error.unknown')}
           {error.retryAfterSeconds !== undefined &&
             ` ${t('waitMinutes', { minutes: Math.ceil(error.retryAfterSeconds / 60) })}`}
+          {error.detail && (
+            <bdi className="mt-1 block break-words" lang="en">
+              {error.detail}
+            </bdi>
+          )}
         </p>
       )}
     </div>

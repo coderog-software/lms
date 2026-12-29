@@ -122,9 +122,17 @@ function About({ group, onChange }: Props) {
           [t('timeZone'), group.timeZone.replaceAll('_', ' ')],
           [t('firstDay'), date(group.startsOn)],
           ...(group.endsOn ? [[t('lastDay'), date(group.endsOn)] as [string, string]] : []),
-          [t('meeting'), t(`meeting.${group.meeting.kind}`)],
+          [
+            t('meeting'),
+            group.meeting.kind === 'provider'
+              ? t('meeting.provider', { name: group.meetingState?.name ?? group.meeting.provider })
+              : t(`meeting.${group.meeting.kind}`),
+          ],
         ]}
       />
+      {group.meetingState && !group.meetingState.ready && (
+        <MissingMeeting group={group} onChange={onChange} />
+      )}
       {ended && <p className="mt-4 font-medium">{t('classEnded')}</p>}
       {group.can.edit && (
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -144,6 +152,32 @@ function About({ group, onChange }: Props) {
       )}
       <ErrorMessage error={error} />
     </Card>
+  );
+}
+
+/** The class was saved, but the service could not make its meeting. */
+function MissingMeeting({ group, onChange }: Props) {
+  const { t } = useTranslation();
+  const { run, busy, error } = useAction(async () =>
+    onChange(await api<ClassDetail>('POST', `/classes/${group.id}/meeting`)),
+  );
+  return (
+    <div className="mt-4 rounded border border-amber-400 bg-amber-50 p-3">
+      <p>{t('meetingMissing')}</p>
+      {group.meetingState?.error && (
+        <p className="mt-1 text-sm break-words">
+          <bdi lang="en">{group.meetingState.error}</bdi>
+        </p>
+      )}
+      {(group.can.edit || group.can.run) && (
+        <div className="mt-2">
+          <Button disabled={busy} onClick={() => void run()}>
+            {t('tryAgain')}
+          </Button>
+        </div>
+      )}
+      <ErrorMessage error={error} />
+    </div>
   );
 }
 

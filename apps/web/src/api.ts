@@ -4,6 +4,8 @@ export class ApiError extends Error {
   constructor(
     readonly code: string,
     readonly retryAfterSeconds?: number,
+    /** What another service said, in its own words. */
+    readonly detail?: string,
   ) {
     super(code);
   }
@@ -49,7 +51,8 @@ async function refuse(response: Response): Promise<never> {
   const problem = (await response.json().catch(() => null)) as Problem | null;
   const code = problem?.code ?? 'unknown';
   if (code === 'not_signed_in') window.dispatchEvent(new Event(SIGNED_OUT));
-  throw new ApiError(code, problem?.retryAfterSeconds);
+  const detail = code === 'service_failed' ? problem?.title : undefined;
+  throw new ApiError(code, problem?.retryAfterSeconds, detail);
 }
 
 /** Saves a file from the API. A plain link would show its errors as raw text. */

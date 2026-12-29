@@ -55,6 +55,8 @@ it('works after a proof in the DNS', async () => {
   expect([proof.name, verified]).toEqual([`_coderog.${name}`, false]);
   expect(await check(owner, name)).toMatchObject({ proofFound: false, pointsHere: false });
   expect(await siteAt(name)).toBe(404);
+  const own = await app.inject({ url: '/api/v1/site', headers: { host: tenant.host } });
+  expect(own.json()).toMatchObject({ ownDomains: true });
 
   texts[proof.name] = [proof.value];
   addresses[name] = addresses[tenant.host] = ['203.0.113.5'];

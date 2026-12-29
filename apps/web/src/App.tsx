@@ -68,6 +68,7 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
     Screen: lazy(() => import('./pages/Results')),
   },
   { path: '/submissions/:id', needs: 'staff', Screen: lazy(() => import('./pages/Marking')) },
+  { path: '/meetings/:id', Screen: lazy(() => import('./pages/MeetingProblem')) },
   { path: '/tasks/:id', Screen: lazy(() => import('./pages/Task')) },
   { path: '/work/:id', Screen: lazy(() => import('./pages/Work')) },
   { path: '/lessons/:id', needs: 'staff', Screen: lazy(() => import('./pages/LessonEditor')) },
@@ -178,6 +179,27 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
     path: '/messages/settings',
     needs: 'messages.manage',
     Screen: lazy(() => import('./pages/messages/Settings')),
+  },
+  {
+    path: '/integrations',
+    label: 'integrations',
+    needs: 'integrations.manage',
+    Screen: lazy(() => import('./pages/integrations/Services')),
+  },
+  {
+    path: '/integrations/domains',
+    needs: 'organization.manage',
+    Screen: lazy(() => import('./pages/integrations/Domains')),
+  },
+  {
+    path: '/integrations/keys',
+    needs: 'integrations.manage',
+    Screen: lazy(() => import('./pages/integrations/Keys')),
+  },
+  {
+    path: '/integrations/webhooks',
+    needs: 'integrations.manage',
+    Screen: lazy(() => import('./pages/integrations/Webhooks')),
   },
   {
     path: '/roles',

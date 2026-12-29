@@ -41,6 +41,8 @@ export const siteSchema = z.object({
   currency: z.string().length(3),
   /** Whether the server can send email, such as password reset links. */
   emailEnabled: z.boolean(),
+  /** Whether the organization can add web addresses of its own. */
+  ownDomains: z.boolean(),
 });
 export type Site = z.infer<typeof siteSchema>;
 

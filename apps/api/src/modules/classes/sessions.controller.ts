@@ -7,6 +7,7 @@ import {
   Param,
   ParseUUIDPipe,
   Put,
+  Req,
   Res,
   type StreamableFile,
 } from '@nestjs/common';
@@ -32,10 +33,11 @@ import {
   type Timetable,
   type TimetableQuery,
 } from '@coderog/contracts';
-import type { FastifyReply } from 'fastify';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Client, type ClientInfo } from '../../http/client-info.js';
 import { csvFile } from '../../http/csv.js';
 import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
+import { ProblemException } from '../../http/problem.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { MeetingsService } from './meetings.service.js';
@@ -188,9 +190,18 @@ export class SessionsController {
   async join(
     @CurrentAuth() auth: Auth,
     @Param('id', ParseUUIDPipe) id: string,
+    @Req() request: FastifyRequest,
     @Res() reply: FastifyReply,
   ): Promise<void> {
-    const url = await this.meetings.join(auth, id);
+    let url: string;
+    try {
+      url = await this.meetings.join(auth, id);
+    } catch (error) {
+      // A browser opens this in a tab of its own, where nobody could read the answer.
+      const page = request.headers['sec-fetch-dest'] === 'document';
+      if (!(error instanceof ProblemException) || !page) throw error;
+      url = `/meetings/${id}?problem=${error.code}`;
+    }
     // The address can hold a personal token, so nothing may keep it.
     void reply.header('cache-control', 'no-store').redirect(url, 302);
   }

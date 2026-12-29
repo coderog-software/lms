@@ -106,9 +106,9 @@ export const zoom: Plugin = {
         timezone: timeZone,
         settings: { waiting_room: true, join_before_host: false },
       });
-      const { id, join_url: joinUrl } = answer.data;
+      const id = Number(answer.data.id);
       if (!answer.ok || !id) throw failed(answer);
-      return { id: String(id), joinUrl: textOf(joinUrl) };
+      return { id: String(id), joinUrl: textOf(answer.data.join_url) };
     },
     // This address makes whoever opens it the host, and it only works for a short time.
     async hostUrl(account, meeting: Meeting) {

@@ -59,6 +59,7 @@ test('each person sees only the pages for their role', async ({ page }) => {
     'Finance',
     'Reports',
     'Messages',
+    'Integrations',
     'Roles',
     'Branches',
     'Activity log',

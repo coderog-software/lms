@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { siteSchema, type Branch, type Site } from '@coderog/contracts';
 import { asc } from 'drizzle-orm';
+import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { orgUnits, tenantSettings } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import { Mailer } from '../mail/index.js';
@@ -12,6 +13,7 @@ export class SiteService {
   constructor(
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   async getSite(): Promise<Site> {
@@ -28,6 +30,7 @@ export class SiteService {
       timeZone: settings.timeZone,
       currency: settings.currency,
       emailEnabled: this.mailer.enabled,
+      ownDomains: this.config.TENANCY_MODE === 'multi',
     });
   }
 

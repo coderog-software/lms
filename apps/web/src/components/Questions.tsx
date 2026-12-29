@@ -1,10 +1,18 @@
-import type { AssessmentDetail, Question, QuestionInput, QuestionList } from '@coderog/contracts';
+import type {
+  AssessmentDetail,
+  Question,
+  QuestionAssistantInfo,
+  QuestionInput,
+  QuestionList,
+} from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { api } from '../api';
-import { useAction, useMore, usePoints } from '../hooks';
+import { useAction, useLoad, useMore } from '../hooks';
 import { QuestionForm } from './QuestionForm';
+import { QuestionText } from './QuestionText';
+import { Suggestions } from './Suggestions';
 import {
   Button,
   buttonStyle,
@@ -25,7 +33,8 @@ export function QuizQuestions({
   onChange: (quiz: AssessmentDetail) => void;
 }) {
   const { t } = useTranslation();
-  const [adding, setAdding] = useState<'new' | 'bank' | null>(null);
+  const [adding, setAdding] = useState<'new' | 'bank' | 'suggest' | null>(null);
+  const assistant = useLoad<QuestionAssistantInfo>('/question-assistant').data?.assistant;
   const [keep, setKeep] = useState(false);
   const path = `/assessments/${quiz.id}`;
   const refresh = async () => onChange(await api<AssessmentDetail>('GET', path));
@@ -72,6 +81,9 @@ export function QuizQuestions({
           {quiz.canUseBank && (
             <Button onClick={() => setAdding('bank')}>{t('chooseFromBank')}</Button>
           )}
+          {assistant && (
+            <Button onClick={() => setAdding('suggest')}>{t('suggestQuestions')}</Button>
+          )}
         </div>
       )}
       {adding === 'new' && (
@@ -91,6 +103,14 @@ export function QuizQuestions({
             />
           )}
         </>
+      )}
+      {adding === 'suggest' && assistant && (
+        <Suggestions
+          quiz={quiz}
+          assistant={assistant}
+          onChange={onChange}
+          onClose={() => setAdding(null)}
+        />
       )}
       {adding === 'bank' && (
         <FromBank quiz={quiz} onChange={onChange} onClose={() => setAdding(null)} />
@@ -154,36 +174,6 @@ export function QuestionItem({
         />
       )}
     </li>
-  );
-}
-
-function QuestionText({ question, number }: { question: QuestionInput; number?: number }) {
-  const { t } = useTranslation();
-  const points = usePoints();
-  const right =
-    'options' in question
-      ? question.options.filter(({ correct }) => correct).map(({ text }) => text)
-      : question.kind === 'true_false'
-        ? [t(question.correct ? 'true' : 'false')]
-        : question.kind === 'short'
-          ? question.accepted
-          : [];
-  return (
-    <>
-      <p dir="auto" className="font-medium break-words whitespace-pre-line">
-        {number && `${number}. `}
-        {question.text}
-      </p>
-      <p className="text-sm break-words text-slate-600">
-        {t(`questionKind.${question.kind}`)} · {points(question.points)}
-        {right.length > 0 && (
-          <>
-            {' · '}
-            {t('rightAnswer')}: <bdi>{right.join(', ')}</bdi>
-          </>
-        )}
-      </p>
-    </>
   );
 }
 

@@ -12,7 +12,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api';
 import { CountrySelect } from '../components/choices';
 import { AmountField, readAmount, today, useMoney } from '../components/money';
-import { Card, Field, Form, LoadState, Page } from '../components/ui';
+import { Card, Field, Form, LoadState, Page, Select } from '../components/ui';
 import { useAction, useLoad } from '../hooks';
 import { countries } from '../intl';
 import { useMember } from '../session';
@@ -70,7 +70,7 @@ function Ways({ options, invoices }: { options: PaymentOptions; invoices: Invoic
   const money = useMoney();
   const { currency } = invoices[0]!;
   const due = invoices.reduce((sum, invoice) => sum + invoice.due, 0);
-  const online = options.onlineCurrencies.includes(currency);
+  const online = options.online.filter(({ currencies }) => currencies.includes(currency));
   return (
     <>
       <Card>
@@ -89,11 +89,11 @@ function Ways({ options, invoices }: { options: PaymentOptions; invoices: Invoic
           <bdi className="tabular-nums">{money(due, currency)}</bdi>
         </p>
       </Card>
-      {online && <Online invoices={invoices} due={due} sandbox={options.sandbox} />}
+      {online.length > 0 && <Online invoices={invoices} due={due} services={online} />}
       {options.bankDetails && (
         <Transfer invoices={invoices} due={due} bankDetails={options.bankDetails} />
       )}
-      {!online && !options.bankDetails && (
+      {online.length === 0 && !options.bankDetails && (
         <Card>
           <p>{t('payAtOffice')}</p>
         </Card>
@@ -105,11 +105,11 @@ function Ways({ options, invoices }: { options: PaymentOptions; invoices: Invoic
 function Online({
   invoices,
   due,
-  sandbox,
+  services,
 }: {
   invoices: InvoiceDetail[];
   due: number;
-  sandbox: boolean;
+  services: PaymentOptions['online'];
 }) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
@@ -124,12 +124,20 @@ function Online({
     city: '',
   });
   const [country, setCountry] = useState('');
+  const [gateway, setGateway] = useState(services[0]!.gateway);
+  const service = services.find((one) => one.gateway === gateway) ?? services[0]!;
   const { run, ...state } = useAction(async () => {
     const { url, fields } = await api<Checkout>('POST', '/learning/payments/checkout', {
+      gateway: service.gateway,
       invoiceIds: invoices.map(({ id }) => id),
       payer: { ...payer, country: new Map(countries('en')).get(country) },
     });
-    // The payment page takes a form, not a link.
+    if (!fields) {
+      location.assign(url);
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      return;
+    }
+    // This payment page takes a form, not a link.
     const form = document.createElement('form');
     form.method = 'POST';
     form.action = url;
@@ -158,8 +166,21 @@ function Online({
   );
   return (
     <Card title={t('payOnline')}>
-      <p className="text-slate-700">{t('payOnlineHint', { name: 'PayHere' })}</p>
-      {sandbox && (
+      <p className="text-slate-700">{t('payOnlineHint', { name: service.name })}</p>
+      {services.length > 1 && (
+        <Select
+          label={t('paymentService')}
+          value={service.gateway}
+          onChange={(event) => setGateway(event.target.value)}
+        >
+          {services.map((one) => (
+            <option key={one.gateway} value={one.gateway}>
+              {one.name}
+            </option>
+          ))}
+        </Select>
+      )}
+      {service.sandbox && (
         <p className="mt-3 rounded border border-amber-400 bg-amber-50 p-3">{t('sandboxHint')}</p>
       )}
       <Form
