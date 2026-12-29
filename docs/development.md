@@ -64,9 +64,10 @@ DATABASE_OWNER_URL=postgres://... node apps/api/test/load/exam.ts --students 100
 
 ## Recovery tests
 
-Both need the image `coderog-lms` (`docker build -t coderog-lms .`), use containers of their own and remove them:
+They use containers of their own and remove them:
 
 ```sh
 docker/test-recovery.sh c935284     # upgrade from that version, backup, total loss, restore
+docker build -t coderog-lms .
 docker/test-failover.sh             # the database dies during an exam
 ```

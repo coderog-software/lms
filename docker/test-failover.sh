@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Kills the database while students take an exam, lets a standby take over, and then compares every
 # answer. Two application servers and a pooler use the database under one name, as with a managed
-# database that has a standby. Needs the image coderog-lms. Removes everything at the end.
+# database that has a standby. Needs the image coderog-lms and `pnpm install`. Removes everything at the end.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export COMPOSE_PROJECT_NAME=coderog-failover TENANCY_MODE=multi CADDYFILE=http.Caddyfile
@@ -27,6 +27,7 @@ finish_waiting() { # $1: what for, then a command
   shift
   for _ in $(seq 60); do "$@" >/dev/null 2>&1 && return; sleep 1; done
   echo "Waited too long for $what" >&2
+  cat "$log" >&2
   exit 1
 }
 
