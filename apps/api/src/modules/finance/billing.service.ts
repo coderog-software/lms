@@ -14,6 +14,7 @@ import {
   scholarships,
   users,
 } from '../../database/schema.js';
+import { Events } from '../events/index.js';
 import { JobQueue, Worker } from '../jobs/index.js';
 import { Messages } from '../messages/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -37,6 +38,7 @@ export class Billing implements OnModuleInit {
     @Inject(FinanceMessages) private readonly reminders: FinanceMessages,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(Worker) private readonly worker: Worker,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -150,7 +152,7 @@ export class Billing implements OnModuleInit {
           };
         }),
       )
-      .returning({ id: invoices.id, number: invoices.number });
+      .returning({ id: invoices.id, number: invoices.number, studentId: invoices.studentId });
     const idOf = new Map(created.map(({ id, number }) => [number, id]));
     await tx.insert(invoiceLines).values(
       missing.map(({ fee, courseTitle, className, period }, index) => ({
@@ -166,6 +168,11 @@ export class Billing implements OnModuleInit {
       tx,
       'invoice',
       created.map(({ id }) => id),
+    );
+    await this.events.emit(
+      tx,
+      'invoice.created',
+      created.map(({ id, studentId }) => ({ invoiceId: id, studentId })),
     );
     return missing.length;
   }

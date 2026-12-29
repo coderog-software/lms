@@ -39,6 +39,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { forbidden, reaches } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { type Composer, Messages } from '../messages/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -54,6 +55,7 @@ export class AnnouncementsService implements OnModuleInit {
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Messages) private readonly messages: Messages,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -173,6 +175,7 @@ export class AnnouncementsService implements OnModuleInit {
       await this.record(tx, auth, client, 'announcement.published', { id: created!.id, title });
       // A minute to take it back.
       await this.messages.notify(tx, 'announcement', [created!.id], 60);
+      await this.events.emit(tx, 'announcement.published', [{ announcementId: created!.id }]);
       const [row] = await this.select(tx).where(eq(announcements.id, created!.id));
       return toAnnouncement(auth, row!);
     });

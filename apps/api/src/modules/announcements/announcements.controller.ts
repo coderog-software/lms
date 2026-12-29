@@ -28,7 +28,7 @@ import { type Auth, CurrentAuth, RequirePermission, SignedIn } from '../access/i
 import { AnnouncementsService } from './announcements.service.js';
 
 @ApiTags('Announcements')
-@SignedIn()
+@SignedIn({ apiKeys: 'announcements.publish' })
 @Controller('api/v1/announcements')
 export class AnnouncementsController {
   constructor(@Inject(AnnouncementsService) private readonly announcements: AnnouncementsService) {}

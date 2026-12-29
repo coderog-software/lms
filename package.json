@@ -20,7 +20,7 @@
     "vitest": "^5.1.2"
   },
   "scripts": {
-    "build": "pnpm --filter @coderog/contracts build && pnpm --filter \"./apps/*\" build",
+    "build": "pnpm --filter \"./packages/*\" build && pnpm --filter \"./apps/*\" build",
     "lint": "eslint . && prettier --check . && pnpm boundaries",
     "boundaries": "depcruise apps/api/src",
     "format": "prettier --write .",

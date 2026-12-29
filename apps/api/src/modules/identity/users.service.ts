@@ -25,6 +25,7 @@ import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import { type Auth, contains, presetPermissions } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { Events } from '../events/index.js';
 import { Mailer } from '../mail/index.js';
 import type { OrgUnitSummary } from '../organization/index.js';
 import { PlanReader } from '../plans/index.js';
@@ -61,6 +62,7 @@ export class UsersService {
     @Inject(Mailer) private readonly mailer: Mailer,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PlanReader) private readonly plans: PlanReader,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   async list(auth: Auth, { search, cursor, limit }: UserListQuery): Promise<UserList> {
@@ -173,6 +175,7 @@ export class UsersService {
           target,
           details: { roles: created.assignments.map(describe) },
         });
+        await this.events.emit(tx, 'person.created', [{ personId: target.id }]);
 
         const host = this.address.trustedHost(client.host);
         let accessLink: AccessLink | null = null;
@@ -226,6 +229,7 @@ export class UsersService {
             target,
           });
         }
+        await this.events.emit(tx, 'person.updated', [{ personId: id }]);
         return this.read(tx, auth, id);
       }),
       CONFLICTS,

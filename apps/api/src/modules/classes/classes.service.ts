@@ -28,10 +28,12 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { CourseAccess, forbidden, reaches } from '../courses/index.js';
+import { PluginRegistry } from '../integrations/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { ClassAccess, type ClassRights, type ClassRow } from './class-access.js';
+import { MeetingRooms } from './meeting-rooms.service.js';
 import { reschedule } from './timetable.js';
 
 const studentCount = sql<number>`(SELECT count(*)::int FROM ${classStudents} JOIN ${enrollments}
@@ -49,6 +51,8 @@ export class ClassesService {
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PlanReader) private readonly plans: PlanReader,
+    @Inject(MeetingRooms) private readonly rooms: MeetingRooms,
+    @Inject(PluginRegistry) private readonly plugins: PluginRegistry,
   ) {}
 
   async list(auth: Auth, { courseId, search, cursor, limit }: ClassListQuery): Promise<ClassList> {
@@ -79,7 +83,7 @@ export class ClassesService {
 
   async create(auth: Auth, input: NewClass, client: ClientInfo): Promise<ClassDetail> {
     const { slots, meeting, timeZone, ...fields } = input;
-    return this.db.run(async (tx) => {
+    const created = await this.db.run(async (tx) => {
       const { course, can } = await this.courseAccess.forStaff(tx, auth, input.courseId);
       const manages = reaches(auth, 'courses.manage', input.orgUnitId);
       if (!can.edit && !manages) throw forbidden();
@@ -93,7 +97,7 @@ export class ClassesService {
         .insert(classes)
         .values({
           ...fields,
-          ...meetingColumns(meeting),
+          ...(await this.meetingColumns(tx, meeting)),
           tenantId,
           timeZone: timeZone ?? (await this.organization.timeZone(tx, input.orgUnitId)),
         })
@@ -106,6 +110,7 @@ export class ClassesService {
       await this.record(tx, auth, client, 'class.created', row!);
       return this.read(tx, row!.id, (await this.access.forStaff(tx, auth, row!.id)).can);
     });
+    return this.withMeeting(auth, created);
   }
 
   async update(
@@ -114,7 +119,7 @@ export class ClassesService {
     { slots, meeting, ...fields }: ClassUpdate,
     client: ClientInfo,
   ): Promise<ClassDetail> {
-    return this.db.run(async (tx) => {
+    const updated = await this.db.run(async (tx) => {
       const { row, can } = await this.access.forStaff(tx, auth, id, 'edit', true);
       const next = { ...row, ...fields };
       if (next.endsOn && next.endsOn < next.startsOn) {
@@ -123,11 +128,13 @@ export class ClassesService {
       const changed = (['name', 'status', 'timeZone', 'startsOn', 'endsOn'] as const).filter(
         (key) => fields[key] !== undefined && fields[key] !== row[key],
       );
+      const place = meeting ? await this.meetingColumns(tx, meeting, row) : {};
+      if ('meetingData' in place) await this.rooms.leave(tx, row);
       await tx
         .update(classes)
         .set({
           ...fields,
-          ...(meeting ? meetingColumns(meeting, row.meetingRoom) : {}),
+          ...place,
           updatedAt: new Date(),
         })
         .where(eq(classes.id, id));
@@ -137,6 +144,39 @@ export class ClassesService {
       });
       return this.read(tx, id, can);
     });
+    return this.withMeeting(auth, updated);
+  }
+
+  /** Tries again after the service had a problem. */
+  async makeMeeting(auth: Auth, id: string): Promise<ClassDetail> {
+    const { can } = await this.get(auth, id);
+    if (!can.run && !can.edit) throw forbidden();
+    await this.rooms.make(id);
+    return this.get(auth, id);
+  }
+
+  /**
+   * Lets the service make the meeting, after the class is saved. A problem there does not undo the
+   * class: it is shown, and joining tries again.
+   */
+  private async withMeeting(auth: Auth, group: ClassDetail): Promise<ClassDetail> {
+    if (!group.meetingState || group.meetingState.ready) return group;
+    await this.rooms.make(group.id).catch(() => undefined);
+    return this.get(auth, group.id);
+  }
+
+  /** A room keeps its name, so a link that someone already opened goes on working. */
+  private async meetingColumns(tx: TenantTransaction, meeting: Meeting, before?: ClassRow) {
+    const room = before?.meetingRoom ?? null;
+    return {
+      meetingKind: meeting.kind,
+      meetingUrl: meeting.kind === 'link' ? meeting.url : null,
+      // Nobody can guess it. Letters and digits only, because Jitsi changes other characters.
+      meetingRoom: meeting.kind === 'jitsi' ? (room ?? randomBytes(16).toString('hex')) : room,
+      ...(meeting.kind === 'provider'
+        ? await this.rooms.columns(tx, meeting, before)
+        : { meetingProvider: null, meetingHost: null, meetingData: null, meetingError: '' }),
+    };
   }
 
   /** Only a class without attendance or assessments. Others are ended, which keeps the records. */
@@ -158,6 +198,7 @@ export class ClassesService {
         throw new ProblemException(409, 'class_in_use', 'It has records. End it instead');
       }
       await tx.delete(classes).where(eq(classes.id, id));
+      await this.rooms.leave(tx, row);
       await this.record(tx, auth, client, 'class.deleted', row);
     });
   }
@@ -198,11 +239,16 @@ export class ClassesService {
       startsOn: row.startsOn,
       endsOn: row.endsOn,
       slots: slots.map((slot) => ({ ...slot, startTime: slot.startTime.slice(0, 5) })),
-      meeting:
-        row.meetingKind !== 'link'
-          ? { kind: row.meetingKind }
-          : // The office adds students, but has no reason to join.
-            { kind: 'link', url: can.run ? row.meetingUrl! : '' },
+      // The office adds students, but has no reason to join.
+      meeting: toMeeting(row, can.run),
+      meetingState:
+        row.meetingKind === 'provider'
+          ? {
+              name: this.plugins.get(row.meetingProvider!)?.name ?? row.meetingProvider!,
+              ready: row.meetingData !== null,
+              error: row.meetingError,
+            }
+          : null,
       teachers,
       can,
     };
@@ -245,13 +291,16 @@ export class ClassesService {
   }
 }
 
-/** A room keeps its name, so a link that someone already opened goes on working. */
-const meetingColumns = (meeting: Meeting, room: string | null = null) => ({
-  meetingKind: meeting.kind,
-  meetingUrl: meeting.kind === 'link' ? meeting.url : null,
-  // Nobody can guess it. Letters and digits only, because Jitsi changes other characters.
-  meetingRoom: meeting.kind === 'jitsi' ? (room ?? randomBytes(16).toString('hex')) : room,
-});
+function toMeeting(row: ClassRow, showLink: boolean): Meeting {
+  switch (row.meetingKind) {
+    case 'link':
+      return { kind: 'link', url: showLink ? row.meetingUrl! : '' };
+    case 'provider':
+      return { kind: 'provider', provider: row.meetingProvider!, host: row.meetingHost };
+    default:
+      return { kind: row.meetingKind };
+  }
+}
 
 const toSummary = ({
   row,

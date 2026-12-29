@@ -3,10 +3,10 @@ import { isStaff, type DeviceList } from '@coderog/contracts';
 import { and, desc, eq, gt, lt, ne, or } from 'drizzle-orm';
 import { sessions, users } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
-import type { Auth } from '../access/index.js';
+import type { Access, Auth } from '../access/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
-import { People, toAssignment } from './people.js';
+import { type AssignedRole, People, toAssignment } from './people.js';
 import { hashToken, newToken } from './tokens.js';
 
 const DAY_MS = 86_400_000;
@@ -73,26 +73,7 @@ export class SessionsService {
         await tx.update(sessions).set({ lastSeenAt: now }).where(eq(sessions.id, session.id));
       }
       const { access, assignments } = await this.people.access(tx, user.id);
-      const twoFactorEnabled = user.totpEnabledAt !== null;
-      return {
-        userId: user.id,
-        displayName: user.displayName,
-        sessionId: session.id,
-        access,
-        info: {
-          user: {
-            id: user.id,
-            displayName: user.displayName,
-            email: user.email,
-            username: user.username,
-            twoFactorEnabled,
-          },
-          permissions: access.held(),
-          assignments: assignments.map(toAssignment),
-          twoFactorSetupRequired:
-            staffTwoFactorRequired && !twoFactorEnabled && isStaff(assignments),
-        },
-      };
+      return toAuth(user, access, assignments, staffTwoFactorRequired, session.id, null);
     });
   }
 
@@ -136,4 +117,35 @@ export class SessionsService {
       .delete(sessions)
       .where(and(eq(sessions.userId, userId), except ? ne(sessions.id, except) : undefined));
   }
+}
+
+/** The person of this request, as the rest of the system sees them. */
+export function toAuth(
+  user: typeof users.$inferSelect,
+  access: Access,
+  assignments: AssignedRole[],
+  staffTwoFactorRequired: boolean,
+  sessionId: string,
+  apiKey: Auth['apiKey'],
+): Auth {
+  const twoFactorEnabled = user.totpEnabledAt !== null;
+  return {
+    userId: user.id,
+    displayName: user.displayName,
+    sessionId,
+    apiKey,
+    access,
+    info: {
+      user: {
+        id: user.id,
+        displayName: user.displayName,
+        email: user.email,
+        username: user.username,
+        twoFactorEnabled,
+      },
+      permissions: access.held(),
+      assignments: assignments.map(toAssignment),
+      twoFactorSetupRequired: staffTwoFactorRequired && !twoFactorEnabled && isStaff(assignments),
+    },
+  };
 }

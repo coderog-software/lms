@@ -38,6 +38,12 @@ import {
   type QuestionInput,
   type QuestionList,
   type QuestionListQuery,
+  questionAssistantSchema,
+  type QuestionAssistantInfo,
+  suggestedQuestionsSchema,
+  type SuggestedQuestions,
+  suggestionInputSchema,
+  type SuggestionInput,
 } from '@coderog/contracts';
 import { Client, type ClientInfo } from '../../http/client-info.js';
 import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
@@ -46,16 +52,18 @@ import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { FileService } from '../files/index.js';
 import { AssessmentsService } from './assessments.service.js';
 import { QuestionsService } from './questions.service.js';
+import { Suggestions } from './suggestions.service.js';
 
 /** AssessmentAccess decides for each one. assessments.test.ts lists who may do what. */
 @ApiTags('Assessments')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1')
 export class AssessmentsController {
   constructor(
     @Inject(AssessmentsService) private readonly assessments: AssessmentsService,
     @Inject(QuestionsService) private readonly questions: QuestionsService,
     @Inject(FileService) private readonly files: FileService,
+    @Inject(Suggestions) private readonly suggestions: Suggestions,
   ) {}
 
   @Get('assessments')
@@ -146,6 +154,28 @@ export class AssessmentsController {
     @ValidBody(newQuizQuestionSchema) input: NewQuizQuestion,
   ): Promise<AssessmentDetail> {
     return this.questions.add(auth, id, input);
+  }
+
+  @Get('question-assistant')
+  @ApiOperation({ summary: 'Whether an assistant can suggest questions here' })
+  @ApiResult(questionAssistantSchema)
+  @ApiProblems(401)
+  assistant(): Promise<QuestionAssistantInfo> {
+    return this.suggestions.assistant();
+  }
+
+  @Post('assessments/:id/question-suggestions')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Let the assistant suggest questions. Nothing is saved' })
+  @ApiInput(suggestionInputSchema)
+  @ApiResult(suggestedQuestionsSchema)
+  @ApiProblems(400, 401, 403, 404, 409, 429, 502)
+  suggest(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(suggestionInputSchema) input: SuggestionInput,
+  ): Promise<SuggestedQuestions> {
+    return this.suggestions.suggest(auth, id, input);
   }
 
   @Post('assessments/:id/questions/from-bank')

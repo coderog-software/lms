@@ -42,7 +42,7 @@ import { MeetingsService } from './meetings.service.js';
 import { SessionsService } from './sessions.service.js';
 
 @ApiTags('Timetable')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1')
 export class SessionsController {
   constructor(
@@ -63,6 +63,7 @@ export class SessionsController {
   }
 
   @Get('learning/classes')
+  @SignedIn()
   @ApiOperation({ summary: 'The classes that I attend, with my attendance' })
   @ApiResult(myClassListSchema)
   @ApiProblems(401)
@@ -71,6 +72,7 @@ export class SessionsController {
   }
 
   @Get('learning/children/:id/classes')
+  @SignedIn()
   @ApiOperation({ summary: 'The classes of a student whose guardian I am' })
   @ApiResult(myClassListSchema)
   @ApiProblems(401, 404)
@@ -82,6 +84,7 @@ export class SessionsController {
   }
 
   @Get('learning/attendance')
+  @SignedIn()
   @ApiOperation({ summary: 'My attendance, or that of a student whose guardian I am' })
   @ApiInput(attendanceHistoryQuerySchema, 'query')
   @ApiResult(attendanceHistorySchema)
@@ -179,6 +182,7 @@ export class SessionsController {
   }
 
   @Get('sessions/:id/meeting')
+  @SignedIn()
   @ApiOperation({ summary: 'Go to the online meeting of a lesson' })
   @ApiProblems(401, 404, 409)
   async join(

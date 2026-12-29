@@ -13,6 +13,11 @@ export interface JobPayloads {
   'messages.send': Record<string, never>;
   /** Makes the report cards of a term, some students at a time. */
   'reports.publish': { termId: string; run: number; after?: string };
+  /** Tells other systems what happened. */
+  'webhooks.deliver': { webhookId: string };
+  'plugins.event': { key: string; id: string; type: string; data: Record<string, unknown> };
+  /** Removes a meeting at Zoom, Google or a plugin that no class uses any more. */
+  'classes.meeting_remove': { provider: string; meeting: { id: string; joinUrl: string } };
   'mail.signup': { signupId: string };
   'mail.access_link': { userId: string; host: string | null; reason: 'invitation' | 'reset' };
 }

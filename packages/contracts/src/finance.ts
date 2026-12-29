@@ -351,6 +351,8 @@ export type NewSlip = z.input<typeof newSlipSchema>;
 const payerText = (max: number) => z.string().trim().min(1).max(max);
 /** What the payment service asks for. It goes there and is not kept here. */
 export const checkoutInputSchema = z.object({
+  /** One of the payment services in the options. */
+  gateway: z.string().max(60).default('payhere'),
   invoiceIds: invoiceIdsSchema,
   payer: z.object({
     firstName: payerText(100),
@@ -363,18 +365,26 @@ export const checkoutInputSchema = z.object({
   }),
 });
 export type CheckoutInput = z.infer<typeof checkoutInputSchema>;
-/** A form that the browser sends to the payment service, which then takes the money. */
+/** Where the browser goes now. The payment service then takes the money. */
 export const checkoutSchema = z.object({
   paymentId: z.uuid(),
   url: z.url(),
-  fields: z.record(z.string(), z.string()),
+  /** Sent there as a form. Null: only open the address. */
+  fields: z.record(z.string(), z.string()).nullable(),
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
 
 export const paymentOptionsSchema = z.object({
-  /** Currencies that can be paid online. Empty: online payment is off. */
-  onlineCurrencies: z.array(z.string()),
-  sandbox: z.boolean(),
+  /** Payment services. Empty: online payment is off. */
+  online: z.array(
+    z.object({
+      gateway: z.string(),
+      name: z.string(),
+      currencies: z.array(z.string()),
+      /** Only for trying it out. No money moves. */
+      sandbox: z.boolean(),
+    }),
+  ),
   bankDetails: z.string(),
 });
 export type PaymentOptions = z.infer<typeof paymentOptionsSchema>;

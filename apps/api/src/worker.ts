@@ -3,12 +3,15 @@ import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module.js';
 import { loadConfig } from './config/config.js';
+import { loadPlugins } from './modules/integrations/index.js';
 import { Worker } from './modules/jobs/index.js';
 
 /** The background worker: the same application without a web server. */
-const app = await NestFactory.createApplicationContext(AppModule.register(loadConfig()), {
-  bufferLogs: true,
-});
+const config = loadConfig();
+const app = await NestFactory.createApplicationContext(
+  AppModule.register(config, await loadPlugins(config)),
+  { bufferLogs: true },
+);
 app.useLogger(app.get(Logger));
 
 const stop = new AbortController();

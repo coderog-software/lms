@@ -15,6 +15,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { CourseAccess } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { type Composer, Messages } from '../messages/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { currentTenant, TenantDb } from '../tenancy/index.js';
@@ -38,6 +39,7 @@ export class CertificatesService implements OnModuleInit {
     @Inject(ReportSettingsService) private readonly settings: ReportSettingsService,
     @Inject(Messages) private readonly messages: Messages,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -126,6 +128,11 @@ export class CertificatesService implements OnModuleInit {
           tx,
           'certificate',
           created.map(({ id }) => id),
+        );
+        await this.events.emit(
+          tx,
+          'certificate.issued',
+          created.map(({ id, studentId }) => ({ certificateId: id, courseId, studentId })),
         );
       }
       return this.ofCourse(auth, courseId);

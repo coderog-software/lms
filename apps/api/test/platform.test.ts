@@ -473,6 +473,8 @@ describe('plans', () => {
       'assessments',
       'online_payments',
       'messaging',
+      'integrations',
+      'custom_domain',
     ]);
     const { id } = (await owner.call('POST', '/courses', course)).json<{ id: string }>();
     const assessment = { courseId: id, kind: 'assignment', title: 'One' };

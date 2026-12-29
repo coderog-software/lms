@@ -1,0 +1,24 @@
+{
+  "name": "@coderog/plugin-ai-questions",
+  "version": "1.0.0",
+  "description": "Suggests quiz questions with Claude. A plugin for CodeROG LMS",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@coderog/plugin-sdk": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  }
+}

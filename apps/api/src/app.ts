@@ -8,6 +8,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { type FastifyInstance, LogController } from 'fastify';
 import { AppModule } from './app.module.js';
+import type { Plugin } from '@coderog/plugin-sdk';
 import type { AppConfig } from './config/config.js';
 import { ProblemFilter } from './http/problem.js';
 import { registerSameOriginCheck } from './http/same-origin.js';
@@ -15,10 +16,15 @@ import { registerWeb } from './http/web.js';
 import { SiteService } from './modules/organization/index.js';
 import { SignupService } from './modules/platform/index.js';
 import { PAYMENT_ORIGINS } from './modules/finance/index.js';
+import { loadPlugins, PluginRegistry } from './modules/integrations/index.js';
 import { registerTenantHooks, TenantResolver } from './modules/tenancy/index.js';
 
 /** Builds the application without opening a port. Tests and the server share this. */
-export async function createApp(config: AppConfig): Promise<NestFastifyApplication> {
+export async function createApp(
+  config: AppConfig,
+  /** For tests. Otherwise the ones that the configuration lists. */
+  plugins?: Plugin[],
+): Promise<NestFastifyApplication> {
   const adapter = new FastifyAdapter({
     trustProxy: config.TRUST_PROXY,
     bodyLimit: 1024 * 1024,
@@ -30,11 +36,10 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
     logController: new LogController({ disableRequestLogging: true }),
   });
   const app = await NestFactory.create<NestFastifyApplication>(
-    AppModule.register(config),
+    AppModule.register(config, plugins ?? (await loadPlugins(config))),
     adapter,
-    {
-      bufferLogs: true,
-    },
+    // Payment services sign the exact text of their messages.
+    { bufferLogs: true, rawBody: true },
   );
   app.useLogger(app.get(Logger));
   app.useGlobalFilters(new ProblemFilter());
@@ -58,7 +63,7 @@ export async function createApp(config: AppConfig): Promise<NestFastifyApplicati
         imgSrc: ["'self'", 'data:', 'https:', ...storage],
         frameAncestors: ["'self'"],
         // The payment page of a gateway opens through a form.
-        formAction: ["'self'", ...PAYMENT_ORIGINS],
+        formAction: ["'self'", ...PAYMENT_ORIGINS, ...app.get(PluginRegistry).paymentOrigins()],
         // Plain http is normal on a local network or while developing.
         upgradeInsecureRequests: null,
       },
@@ -118,8 +123,13 @@ export function createOpenApiDocument(app: NestFastifyApplication) {
     app,
     new DocumentBuilder()
       .setTitle('CodeROG LMS API')
-      .setDescription("Every request acts on the tenant that owns the request's web address.")
+      .setDescription(
+        "Every request acts on the organization that owns the request's web address. Other systems " +
+          'use an API key. `x-permission` shows what a key needs, and operations without it are ' +
+          'only for people.',
+      )
       .setVersion('1')
+      .addBearerAuth({ type: 'http', scheme: 'bearer' }, 'apiKey')
       .setLicense('AGPL-3.0-or-later', 'https://www.gnu.org/licenses/agpl-3.0.html')
       .build(),
   );

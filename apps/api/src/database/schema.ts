@@ -5,6 +5,7 @@ import {
   MESSAGE_KINDS,
   MESSAGE_STATUSES,
   type NewOrganization,
+  PERMISSIONS,
   QUESTION_KINDS,
   type ReportContent,
   type TenantType,
@@ -297,11 +298,16 @@ export const classes = pgTable('classes', {
   timeZone: text('time_zone').notNull(),
   startsOn: date('starts_on').notNull(),
   endsOn: date('ends_on'),
-  meetingKind: text('meeting_kind', { enum: ['none', 'jitsi', 'link'] })
+  meetingKind: text('meeting_kind', { enum: ['none', 'jitsi', 'link', 'provider'] })
     .notNull()
     .default('none'),
   meetingUrl: text('meeting_url'),
   meetingRoom: text('meeting_room'),
+  meetingProvider: text('meeting_provider'),
+  meetingHost: text('meeting_host'),
+  meetingData: jsonb<{ id: string; joinUrl: string }>('meeting_data'),
+  meetingError: text('meeting_error').notNull().default(''),
+  meetingBusyUntil: instant('meeting_busy_until'),
   sessionsUntil: date('sessions_until'),
   scheduledSince: instant('scheduled_since').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
@@ -620,6 +626,7 @@ export const tenantDomains = pgTable('tenant_domains', {
   hostname: text('hostname').primaryKey(),
   tenantId: uuid('tenant_id').notNull(),
   verifiedAt: instant('verified_at'),
+  isPrimary: boolean('is_primary').notNull().default(false),
 });
 
 export const platformSettings = pgTable('platform_settings', {
@@ -841,4 +848,65 @@ export const certificates = pgTable('certificates', {
   issuedOn: date('issued_on').notNull(),
   revokedAt: instant('revoked_at'),
   revokeReason: text('revoke_reason').notNull().default(''),
+});
+
+// --- Integrations -----------------------------------------------------------------
+
+export const apiKeys = pgTable('api_keys', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  name: text('name').notNull(),
+  tokenHash: bytea('token_hash').notNull(),
+  prefix: text('prefix').notNull(),
+  permissions: text('permissions', { enum: PERMISSIONS }).array().notNull(),
+  readOnly: boolean('read_only').notNull().default(false),
+  expiresAt: instant('expires_at'),
+  lastUsedAt: instant('last_used_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const webhooks = pgTable('webhooks', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  url: text('url').notNull(),
+  secret: bytea('secret').notNull(),
+  events: text('events').array().notNull(),
+  enabled: boolean('enabled').notNull().default(true),
+  stopReason: text('stop_reason').notNull().default(''),
+  failingSince: instant('failing_since'),
+  busyUntil: instant('busy_until'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const webhookDeliveries = pgTable('webhook_deliveries', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  webhookId: uuid('webhook_id').notNull(),
+  type: text('type').notNull(),
+  data: jsonb<Record<string, unknown>>('data').notNull(),
+  status: text('status', { enum: ['queued', 'sent', 'failed'] })
+    .notNull()
+    .default('queued'),
+  attempts: smallint('attempts').notNull().default(0),
+  nextTryAt: instant('next_try_at').notNull().defaultNow(),
+  answer: text('answer').notNull().default(''),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const integrations = pgTable('integrations', {
+  tenantId: uuid('tenant_id').notNull(),
+  key: text('key').notNull(),
+  enabled: boolean('enabled').notNull().default(false),
+  settings: jsonb<Record<string, string | boolean>>('settings').notNull(),
+  secrets: bytea('secrets'),
+  connected: text('connected'),
+  updatedAt: instant('updated_at').notNull().defaultNow(),
+});
+
+export const domainClaims = pgTable('domain_claims', {
+  tenantId: uuid('tenant_id').notNull(),
+  hostname: text('hostname').notNull(),
+  token: text('token').notNull(),
+  createdAt: instant('created_at').notNull().defaultNow(),
 });

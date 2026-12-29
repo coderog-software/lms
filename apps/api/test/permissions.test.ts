@@ -171,6 +171,27 @@ const MATRIX: [
   ['withdraw report cards', 'POST', `/terms/${NOBODY}/withdraw`, REPORTERS],
   ['see who gets a report card', 'GET', `/terms/${NOBODY}/students`, REPORTERS],
   ['see a report card', 'GET', `/terms/${NOBODY}/students/${NOBODY}`, REPORTERS],
+  ['see API keys', 'GET', '/api-keys', OWNER_ADMIN],
+  ['create an API key', 'POST', '/api-keys', OWNER_ADMIN, {}],
+  ['delete an API key', 'DELETE', `/api-keys/${NOBODY}`, OWNER_ADMIN],
+  ['see webhooks', 'GET', '/webhooks', OWNER_ADMIN],
+  ['add a webhook', 'POST', '/webhooks', OWNER_ADMIN, {}],
+  ['change a webhook', 'PATCH', `/webhooks/${NOBODY}`, OWNER_ADMIN, {}],
+  ['delete a webhook', 'DELETE', `/webhooks/${NOBODY}`, OWNER_ADMIN],
+  ['change the secret of a webhook', 'POST', `/webhooks/${NOBODY}/secret`, OWNER_ADMIN],
+  ['try a webhook', 'POST', `/webhooks/${NOBODY}/test`, OWNER_ADMIN],
+  ['see what a webhook got', 'GET', `/webhooks/${NOBODY}/deliveries`, OWNER_ADMIN],
+  ['send an event again', 'POST', `/webhooks/${NOBODY}/deliveries/${NOBODY}/retry`, OWNER_ADMIN],
+  ['see the services', 'GET', '/integrations', OWNER_ADMIN],
+  ['set up a service', 'PUT', '/integrations/none', OWNER_ADMIN, {}],
+  ['connect a service', 'POST', '/integrations/none/connection', OWNER_ADMIN],
+  ['come back from a service', 'GET', '/integrations/none/callback', OWNER_ADMIN],
+  ['disconnect a service', 'DELETE', '/integrations/none/connection', OWNER_ADMIN],
+  ['see the web addresses', 'GET', '/domains', OWNER_ADMIN],
+  ['add a web address', 'POST', '/domains', OWNER_ADMIN, {}],
+  ['choose the main web address', 'PUT', '/domains/preferred', OWNER_ADMIN, {}],
+  ['check a web address', 'POST', '/domains/none.example/check', OWNER_ADMIN],
+  ['remove a web address', 'DELETE', '/domains/none.example', OWNER_ADMIN],
   ['see the courses they run', 'GET', '/courses', PRESET_ROLE_KEYS],
   ['see the courses they learn', 'GET', '/learning/courses', PRESET_ROLE_KEYS],
   ['see their own session', 'GET', '/auth/session', PRESET_ROLE_KEYS],
@@ -188,7 +209,7 @@ describe.each(PRESET_ROLE_KEYS)('%s', (role) => {
     })),
   )('$name', async ({ method, url, payload, allowed }) => {
     const response = await people[role].call(method, url, payload);
-    if (allowed) expect([200, 204, 400, 404, 422]).toContain(response.statusCode);
+    if (allowed) expect([200, 204, 302, 400, 404, 422]).toContain(response.statusCode);
     else expect([response.statusCode, response.json().code]).toEqual([403, 'forbidden']);
   });
 });
@@ -231,11 +252,16 @@ describe('every route', () => {
   it('is checked in the matrix when it needs a permission', () => {
     const checked = MATRIX.map(
       ([, method, url]) =>
-        `${method} /api/v1${url.replace(/\?.*/, '').replaceAll(NOBODY, ':id').replace('/invoice/en', '/:kind/:locale')}`,
+        `${method} /api/v1${url
+          .replace(/\?.*/, '')
+          .replaceAll(NOBODY, ':id')
+          .replace('/invoice/en', '/:kind/:locale')
+          .replace('/integrations/none', '/integrations/:key')
+          .replace('/none.example', '/:hostname')}`,
     );
     const needed = routes(app)
       .filter((route) => route.rule?.kind === 'permission')
-      .map((route) => route.name.replace(/:(assignment|guardian|student)Id/, ':id'));
+      .map((route) => route.name.replace(/:(assignment|delivery|guardian|student)Id/, ':id'));
     expect(needed.filter((name) => !checked.includes(name))).toEqual([]);
   });
 

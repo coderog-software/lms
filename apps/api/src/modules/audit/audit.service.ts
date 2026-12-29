@@ -33,7 +33,7 @@ export class AuditService {
       actorName: event.actor?.name,
       targetId: event.target?.id,
       targetName: event.target?.name,
-      details: event.details ?? {},
+      details: { ...event.details, ...(client.apiKey && { apiKey: client.apiKey }) },
       ipAddress: client.ipAddress,
       requestId: client.requestId,
     });

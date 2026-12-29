@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, lt, lte, sql } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { messageChannels, messages, tenantSettings } from '../../database/schema.js';
 import { open } from '../identity/index.js';
+import { Integrations } from '../integrations/index.js';
 import { JobQueue, Worker } from '../jobs/index.js';
 import { Mailer } from '../mail/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -18,6 +19,7 @@ interface Account {
   settings: Record<string, unknown>;
   secret: string;
 }
+type SendSms = (sms: { to: string; text: string }) => Promise<string>;
 
 /** After a batch the next one goes to the end of the queue, so organizations take turns. */
 const BATCH = 20;
@@ -36,6 +38,7 @@ export class Sender implements OnModuleInit {
     @Inject(Mailer) private readonly mailer: Mailer,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(Worker) private readonly worker: Worker,
+    @Inject(Integrations) private readonly integrations: Integrations,
   ) {}
 
   onModuleInit(): void {
@@ -43,14 +46,14 @@ export class Sender implements OnModuleInit {
   }
 
   private async sendBatch(): Promise<void> {
-    const { batch, accounts, color } = await this.db.run((tx) => this.claim(tx));
+    const { batch, accounts, plugin, color } = await this.db.run((tx) => this.claim(tx));
     if (batch.length === 0) return;
     const waits: number[] = [];
     const queue = [...batch];
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
         for (let row = queue.shift(); row; row = queue.shift()) {
-          const wait = await this.sendOne(row, accounts, color);
+          const wait = await this.sendOne(row, accounts, plugin, color);
           if (wait !== null) waits.push(wait);
         }
       }),
@@ -111,20 +114,37 @@ export class Sender implements OnModuleInit {
           : [],
       ),
     );
+    const own = channels.find((one) => one.channel === 'sms' && one.provider === 'plugin');
+    const plugin = own ? await this.pluginSms(tx, String(own.settings.plugin)) : null;
     const [brand] = await tx.select({ color: tenantSettings.primaryColor }).from(tenantSettings);
-    return { batch, accounts, color: brand?.color ?? '#1d4ed8' };
+    return { batch, accounts, plugin, color: brand?.color ?? '#1d4ed8' };
+  }
+
+  private async pluginSms(tx: TenantTransaction, key: string): Promise<SendSms | null> {
+    const found = await this.integrations.enabled(tx, key);
+    const sms = found?.plugin.sms;
+    if (!sms) return null;
+    return async (message) => {
+      try {
+        return (await sms.send(found.account, message)).slice(0, 200);
+      } catch (error) {
+        const { message: text, retry } = error as { message?: string; retry?: unknown };
+        throw new NotSent(text || 'The service failed', retry === true);
+      }
+    };
   }
 
   /** Returns after how many minutes to try again, or null when this message is done. */
   private async sendOne(
     row: MessageRow,
     accounts: Map<string, Account>,
+    plugin: SendSms | null,
     color: string,
   ): Promise<number | null> {
     let result: Partial<MessageRow>;
     let wait: number | null = null;
     try {
-      const reference = await this.hand(row, accounts.get(row.channel), color);
+      const reference = await this.hand(row, accounts.get(row.channel), plugin, color);
       result = { status: 'sent', sentAt: new Date(), reference, error: '' };
     } catch (error) {
       const failure = toFailure(error);
@@ -139,7 +159,12 @@ export class Sender implements OnModuleInit {
     return wait;
   }
 
-  private async hand(row: MessageRow, account: Account | undefined, color: string) {
+  private async hand(
+    row: MessageRow,
+    account: Account | undefined,
+    plugin: SendSms | null,
+    color: string,
+  ) {
     const { subject, body, link } = row;
     const locale = row.locale as Locale;
     if (row.channel === 'email') {
@@ -156,6 +181,7 @@ export class Sender implements OnModuleInit {
       });
       return '';
     }
+    if (row.channel === 'sms' && plugin) return plugin({ to: row.address, text: row.body });
     if (!account) throw new NotSent('This channel is turned off', false);
     if (row.channel === 'sms') {
       const send = SMS_SENDERS[account.provider];

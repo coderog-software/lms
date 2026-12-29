@@ -12,6 +12,7 @@ import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { Events } from '../events/index.js';
 import { type FileRules, FileService } from '../files/index.js';
 import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -33,6 +34,7 @@ export class AssessmentsService implements OnModuleInit, FileRules {
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PlanReader) private readonly plans: PlanReader,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -182,6 +184,11 @@ export class AssessmentsService implements OnModuleInit, FileRules {
       await this.record(tx, auth, client, 'assessment.updated', row, {
         fields: Object.keys(input),
       });
+      if (row.published && !old.published) {
+        await this.events.emit(tx, 'assessment.published', [
+          { assessmentId: id, courseId: row.courseId, classId: row.classId },
+        ]);
+      }
       return this.detail(tx, auth, id);
     });
   }

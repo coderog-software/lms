@@ -20,6 +20,7 @@ import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { Events } from '../events/index.js';
 import { JobQueue } from '../jobs/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { CourseAccess, type CourseRow } from './course-access.js';
@@ -35,6 +36,7 @@ export class CoursePeople {
     @Inject(CourseAccess) private readonly access: CourseAccess,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   /** Students with their progress, newest account first. */
@@ -134,7 +136,7 @@ export class CoursePeople {
       throw new ProblemException(409, 'course_archived', 'This course is archived');
     }
     const people = await this.checked(tx, auth, 'student', userIds);
-    await tx
+    const added = await tx
       .insert(enrollments)
       .values(
         people.map(({ id }) => ({
@@ -147,11 +149,17 @@ export class CoursePeople {
         target: [enrollments.tenantId, enrollments.courseId, enrollments.userId],
         set: { status: 'active', enrolledAt: new Date() },
         setWhere: eq(enrollments.status, 'removed'),
-      });
+      })
+      .returning({ id: enrollments.userId });
     await this.jobs.add(tx, 'finance.bill', { userIds: people.map(({ id }) => id) });
     for (const person of people) {
       await this.record(tx, auth, client, 'enrollment.added', person, course);
     }
+    await this.events.emit(
+      tx,
+      'enrollment.added',
+      added.map(({ id }) => ({ courseId: course.id, studentId: id })),
+    );
   }
 
   async unenroll(auth: Auth, courseId: string, userId: string, client: ClientInfo): Promise<void> {
@@ -175,6 +183,7 @@ export class CoursePeople {
         .set({ status: 'removed' })
         .where(and(eq(enrollments.courseId, courseId), eq(enrollments.userId, userId)));
       await this.record(tx, auth, client, 'enrollment.removed', person, course);
+      await this.events.emit(tx, 'enrollment.removed', [{ courseId, studentId: userId }]);
     });
   }
 

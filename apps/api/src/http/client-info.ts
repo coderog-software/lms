@@ -7,6 +7,8 @@ export interface ClientInfo {
   readonly userAgent: string;
   readonly requestId: string;
   readonly host: string | undefined;
+  /** The name of the API key, when another system called. */
+  readonly apiKey?: string | undefined;
 }
 
 export const Client = createParamDecorator((_data: unknown, context: ExecutionContext) =>
@@ -18,4 +20,5 @@ export const clientInfo = (request: FastifyRequest): ClientInfo => ({
   userAgent: (request.headers['user-agent'] ?? '').slice(0, 300),
   requestId: request.id,
   host: request.headers.host,
+  apiKey: request.auth?.apiKey?.name,
 });

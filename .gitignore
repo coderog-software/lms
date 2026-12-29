@@ -6,3 +6,7 @@ playwright-report/
 .env
 *.log
 storage/
+
+# Plugins of this installation. See docs/plugins.md.
+/plugins/*
+!/plugins/README.md

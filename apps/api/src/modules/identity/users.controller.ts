@@ -102,7 +102,7 @@ export class UsersController {
   }
 
   @Post(':id/access-link')
-  @RequirePermission('users.manage')
+  @RequirePermission('users.manage', { apiKeys: false })
   @ApiOperation({ summary: 'Create a one-time link for choosing a password' })
   @ApiResult(accessLinkSchema, 201)
   @ApiProblems(401, 403, 404, 409)
@@ -115,8 +115,8 @@ export class UsersController {
   }
 
   @Delete(':id/two-factor')
+  @RequirePermission('users.manage', { apiKeys: false })
   @HttpCode(204)
-  @RequirePermission('users.manage')
   @ApiOperation({ summary: 'Turn two-factor login off for someone who lost their phone' })
   @ApiProblems(401, 403, 404)
   async resetTwoFactor(

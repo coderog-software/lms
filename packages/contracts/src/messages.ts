@@ -40,7 +40,8 @@ export type Contact = z.infer<typeof contactSchema>;
 
 // --- For the office ----------------------------------------------------------------
 
-export const SMS_PROVIDERS = ['notifylk', 'twilio'] as const;
+/** `plugin`: a service from a plugin, whose account is with the integrations. */
+export const SMS_PROVIDERS = ['notifylk', 'twilio', 'plugin'] as const;
 const accountText = z.string().trim().min(1).max(200);
 const secretText = z.string().trim().max(1000).default('');
 
@@ -62,6 +63,12 @@ export const smsInputSchema = z.discriminatedUnion('provider', [
       .regex(/^AC[0-9a-f]{32}$/i),
     /** A number such as +15551234567, or the id of a messaging service. */
     sender: z.string().trim().min(1).max(50),
+    secret: secretText,
+  }),
+  z.object({
+    provider: z.literal('plugin'),
+    enabled: z.boolean(),
+    plugin: z.string().min(1).max(60),
     secret: secretText,
   }),
 ]);
@@ -96,6 +103,9 @@ export const messageSettingsSchema = z.object({
     senderId: z.string(),
     accountSid: z.string(),
     sender: z.string(),
+    plugin: z.string(),
+    /** Plugins that are turned on and can send SMS. */
+    plugins: z.array(z.object({ key: z.string(), name: z.string() })),
     hasSecret: z.boolean(),
   }),
   whatsapp: z.object({

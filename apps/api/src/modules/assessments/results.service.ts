@@ -28,6 +28,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { matchesPerson } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { FileService } from '../files/index.js';
 import { type Composer, Messages } from '../messages/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -53,6 +54,7 @@ export class ResultsService implements OnModuleInit {
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Messages) private readonly messages: Messages,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -187,6 +189,9 @@ export class ResultsService implements OnModuleInit {
         const wait = row.showResults === 'after_due' && row.dueAt ? row.dueAt.getTime() : 0;
         const seconds = Math.max(0, (wait - Date.now()) / 1000) + RESULT_AFTER_SECONDS;
         await this.messages.notify(tx, 'result', [id], seconds);
+        await this.events.emit(tx, 'submission.marked', [
+          { submissionId: id, assessmentId: row.id, studentId: now!.userId },
+        ]);
       }
       await this.record(tx, auth, client, 'submission.marked', row, review, {
         points: review.points,

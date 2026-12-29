@@ -8,6 +8,8 @@ export interface Tenant {
   readonly type: TenantType;
   readonly status: 'active' | 'suspended';
   readonly cellId: string;
+  /** The custom domain that it prefers. Null: the address under the platform's domain. */
+  readonly host: string | null;
 }
 
 interface Scope {

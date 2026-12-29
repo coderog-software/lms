@@ -5,4 +5,4 @@ import { AuditService } from './audit.service.js';
 @Module({ controllers: [AuditController], providers: [AuditService], exports: [AuditService] })
 export class AuditModule {}
 
-export { AuditService };
+export { type AuditEvent, AuditService } from './audit.service.js';

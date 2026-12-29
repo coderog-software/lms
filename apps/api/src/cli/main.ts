@@ -3,6 +3,7 @@ import { localeSchema, tenantTypeSchema, hexColorSchema } from '@coderog/contrac
 import pg from 'pg';
 import { z } from 'zod';
 import { migrate } from '../database/migrate.js';
+import { checkPlugins } from './plugins.js';
 import { newPassword, inviteOwner, invitePlatformAdmin, seedDemoPeople } from './people.js';
 import { seedDemoAssessments } from './assessments.js';
 import { seedDemoClasses } from './classes.js';
@@ -22,6 +23,8 @@ const HELP = `CodeROG LMS commands (use DATABASE_OWNER_URL, a direct connection 
   platform:invite  --name and --email
                    multi mode: creates a super admin for the platform and prints a one-time link.
                    For an existing super admin, prints a new link.
+  plugins:check    <folder or package> ...   Checks plugins. Needs no database.
+                   Without a name: the ones in PLUGINS.
   demo:seed        Add two demo organizations with people in every role, and print their password.
                    Running it again sets a new password. DEMO_PASSWORD chooses it.
 `;
@@ -78,6 +81,10 @@ function tenantFromFlags(): NewTenant {
 
 async function main(): Promise<void> {
   const [command] = positionals;
+  if (command === 'plugins:check') {
+    await checkPlugins(positionals.slice(1));
+    return;
+  }
   if (
     !command ||
     !['migrate', 'tenant:create', 'owner:invite', 'platform:invite', 'demo:seed'].includes(command)

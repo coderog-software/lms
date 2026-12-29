@@ -55,4 +55,4 @@ can add to the log but can't change or delete it.
 
 `packages/contracts/src/permissions.ts` lists the permissions and preset roles. The rules above are in
 `apps/api/src/modules/identity/delegation.ts`, and `permissions.test.ts` and `people.test.ts` try to
-break them. The API uses a session cookie; tokens for mobile apps and integrations come later.
+break them. People use a session cookie, and other systems an [API key](integrations.md#api-keys).

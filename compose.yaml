@@ -73,8 +73,10 @@ services:
       JITSI_URL: ${JITSI_URL:-https://meet.jit.si}
       JITSI_APP_ID: ${JITSI_APP_ID:-}
       JITSI_APP_SECRET: ${JITSI_APP_SECRET:-}
+      PLUGINS: ${PLUGINS:-}
+      PRIVATE_WEBHOOKS: ${PRIVATE_WEBHOOKS:-false}
     # Uploaded files. The worker deletes the ones that are no longer needed.
-    volumes: &files ['files:/data/files']
+    volumes: &files ['files:/data/files', './plugins:/app/plugins:ro']
     ports: ['${HTTP_PORT:-3000}:3000']
     depends_on:
       migrate: { condition: service_completed_successfully }

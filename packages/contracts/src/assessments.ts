@@ -71,6 +71,16 @@ export const newQuizQuestionSchema = z.object({
   keep: z.boolean().default(false),
 });
 export type NewQuizQuestion = z.infer<typeof newQuizQuestionSchema>;
+/** What an assistant suggests. Nothing is saved until a teacher adds it. */
+export const suggestedQuestionsSchema = z.object({ items: z.array(questionInputSchema) });
+export type SuggestedQuestions = z.infer<typeof suggestedQuestionsSchema>;
+export const questionAssistantSchema = z.object({
+  /** Null: the organization did not turn one on. */
+  assistant: z
+    .object({ name: z.string(), dataNotice: z.record(z.string(), z.string()) })
+    .nullable(),
+});
+export type QuestionAssistantInfo = z.infer<typeof questionAssistantSchema>;
 export const questionIdsSchema = z.object({ questionIds: z.array(z.uuid()).min(1).max(200) });
 export type QuestionIds = z.infer<typeof questionIdsSchema>;
 

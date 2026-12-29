@@ -38,7 +38,7 @@ import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { ResultsService } from './results.service.js';
 
 @ApiTags('Results')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1')
 export class ResultsController {
   constructor(@Inject(ResultsService) private readonly results: ResultsService) {}

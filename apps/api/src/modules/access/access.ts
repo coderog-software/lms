@@ -84,6 +84,12 @@ export class Access {
     );
   }
 
+  /** The same person with only some of the permissions, in the same places. */
+  limitedTo(permissions: readonly Permission[]): Access {
+    const reach = new Map([...this.reach].filter(([name]) => permissions.includes(name)));
+    return new Access(reach, this.presence);
+  }
+
   held(): Permission[] {
     return PERMISSIONS.filter((permission) => this.reach.has(permission));
   }

@@ -10,6 +10,7 @@ import { Papers } from './papers.js';
 import { QuestionsService } from './questions.service.js';
 import { ResultsController } from './results.controller.js';
 import { ResultsService } from './results.service.js';
+import { Suggestions } from './suggestions.service.js';
 import { WorkController } from './work.controller.js';
 import { WorkService } from './work.service.js';
 
@@ -22,6 +23,7 @@ import { WorkService } from './work.service.js';
     Papers,
     QuestionsService,
     ResultsService,
+    Suggestions,
     WorkService,
   ],
   exports: [Papers],

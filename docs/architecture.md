@@ -2,13 +2,14 @@
 
 CodeROG is a modular monolith: one application, split into modules with enforced boundaries.
 
-| Part                 | Technology                                                        |
-| -------------------- | ----------------------------------------------------------------- |
-| `apps/api`           | NestJS on Fastify, Drizzle for queries                            |
-| `apps/web`           | React, Tailwind CSS, i18next; built by Vite and served by the API |
-| `packages/contracts` | Zod schemas and types that both sides share                       |
-| Background work      | A worker process that takes jobs from PostgreSQL                  |
-| Database             | PostgreSQL 18, with plain SQL migrations                          |
+| Part                  | Technology                                                        |
+| --------------------- | ----------------------------------------------------------------- |
+| `apps/api`            | NestJS on Fastify, Drizzle for queries                            |
+| `apps/web`            | React, Tailwind CSS, i18next; built by Vite and served by the API |
+| `packages/contracts`  | Zod schemas and types that both sides share                       |
+| `packages/plugin-sdk` | Types and a check for [plugins](plugins.md)                       |
+| Background work       | A worker process that takes jobs from PostgreSQL                  |
+| Database              | PostgreSQL 18, with plain SQL migrations                          |
 
 ## Tenant isolation
 
@@ -54,6 +55,10 @@ apps/api/src/modules/
 ├── finance/        Fees, invoices, coupons, payments, refunds and payment services
 ├── messages/       News by email, SMS and WhatsApp
 ├── reports/        Report cards, certificates and analytics
+├── integrations/   Zoom, Google Meet, plugins and the accounts of each organization there
+├── events/         Tells webhooks and plugins what happened
+├── webhooks/       Sends events to other systems
+├── domains/        Organizations' own web addresses
 ├── plans/          What the plan of an organization allows
 ├── announcements/  News for a class, a branch or everyone
 ├── files/          Where uploaded content is stored
@@ -106,8 +111,8 @@ as a lesson or a student's work, registers that rule with the `files` module.
   number of the payment service counts once.
 - Money that no longer fits, such as for an invoice that was paid in the meantime, is kept as unused
   money of the student. It is never dropped.
-- Another payment service is one file that implements `PaymentGateway` in `finance/gateways/`: it makes
-  the form for its payment page and reads its messages.
+- Another payment service is a [plugin](plugins.md#payments): it opens its payment page and reads its
+  messages. The rules above are the same for all of them.
 
 ## Messages
 
@@ -118,7 +123,19 @@ as a lesson or a student's work, registers that rule with the `files` module.
   that runs twice sends nothing twice.
 - A row is marked as being sent before the service is called. If the worker stops then, or the service
   gives no clear answer, the message counts as failed and a person decides.
-- Another service is one function in `messages/channels/`.
+- Another SMS service is a [plugin](plugins.md#sms).
+
+## Integrations
+
+- Nothing calls another service inside a transaction. The change is saved first, and a problem at the
+  service is shown and can be tried again.
+- Secrets of organizations are encrypted with `APP_KEY`, and each is tied to its organization and service.
+- `Events.emit()` runs in the transaction of the change, and writes nothing when nobody listens. Webhooks
+  are sent by the worker, at least once, and never to an address inside the own network. The address is
+  checked after the DNS answered, for the very connection that is used.
+- An API key works out its rights for each request: what its person may do now, limited to what the key
+  got. Routes opt in with `apiKeys`; without it, only a person can use them.
+- Plugins run inside the server with all of its rights. Only the operator can install one.
 
 ## Reports
 

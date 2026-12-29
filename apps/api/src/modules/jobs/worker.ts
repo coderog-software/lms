@@ -19,6 +19,7 @@ interface JobRow {
   tenant_type: Tenant['type'];
   status: Tenant['status'];
   cell_id: string;
+  host: string | null;
 }
 
 const IDLE_MS = 1_000;
@@ -89,6 +90,7 @@ export class Worker {
             type: job.tenant_type,
             status: job.status,
             cellId: job.cell_id,
+            host: job.host,
           };
     const summary = { job: job.id, type: job.type, tenant: tenant?.slug, attempt: job.attempts };
     let failure: string | null = null;

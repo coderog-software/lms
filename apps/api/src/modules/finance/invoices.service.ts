@@ -30,6 +30,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { matchesPerson, reaches } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { countAttempts } from '../identity/index.js';
 import { Messages } from '../messages/index.js';
 import { PlanReader } from '../plans/index.js';
@@ -63,6 +64,7 @@ export class InvoicesService {
     @Inject(Messages) private readonly messages: Messages,
     @Inject(PlanReader) private readonly plans: PlanReader,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   async overview(auth: Auth): Promise<FinanceOverview> {
@@ -297,6 +299,9 @@ export class InvoicesService {
         currency: row!.currency,
       });
       await this.messages.notify(tx, 'invoice', [row!.id]);
+      await this.events.emit(tx, 'invoice.created', [
+        { invoiceId: row!.id, studentId: row!.studentId },
+      ]);
       return this.read(tx, row!.id, true);
     });
   }

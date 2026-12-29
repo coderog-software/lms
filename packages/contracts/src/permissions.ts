@@ -23,6 +23,7 @@ export const PERMISSIONS = [
   'reports.read',
   'reports.manage',
   'messages.manage',
+  'integrations.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -36,6 +37,15 @@ export const TENANT_WIDE_PERMISSIONS: readonly Permission[] = [
   'audit.read',
   'finance.settings',
   'messages.manage',
+  'integrations.manage',
+];
+
+/** A key for another system never gets these: with them it could give itself more rights. */
+export const NEVER_FOR_API_KEYS: readonly Permission[] = [
+  'organization.own',
+  'security.manage',
+  'roles.manage',
+  'integrations.manage',
 ];
 
 interface PresetRole {

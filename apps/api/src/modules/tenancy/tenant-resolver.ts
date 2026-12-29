@@ -49,7 +49,7 @@ export class TenantResolver {
     if (cached) return cached.tenant;
 
     const { rows } = await this.database.pool.query<Tenant>(
-      `SELECT id, slug, name, type, status, cell_id AS "cellId" FROM resolve_tenant($1, $2)`,
+      `SELECT id, slug, name, type, status, cell_id AS "cellId", host FROM resolve_tenant($1, $2)`,
       [host, BASE_DOMAIN],
     );
     const tenant = rows[0] ?? null;

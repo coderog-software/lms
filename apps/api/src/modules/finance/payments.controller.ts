@@ -147,7 +147,7 @@ export class PaymentsController {
   }
 
   @Put('finance/settings')
-  @RequirePermission('finance.settings')
+  @RequirePermission('finance.settings', { apiKeys: false })
   @ApiOperation({ summary: 'Change what invoices show, and the bank account' })
   @ApiInput(financeSettingsSchema)
   @ApiResult(financeSettingsSchema)
@@ -170,7 +170,7 @@ export class PaymentsController {
   }
 
   @Put('finance/gateways/payhere')
-  @RequirePermission('finance.settings')
+  @RequirePermission('finance.settings', { apiKeys: false })
   @ApiOperation({ summary: 'Change the PayHere account, or turn it on or off' })
   @ApiInput(payhereInputSchema)
   @ApiResult(payhereSettingsSchema)

@@ -11,6 +11,7 @@ import { FinanceExports, FinanceExportsController } from './exports.controller.j
 import { FeesController } from './fees.controller.js';
 import { FeesService } from './fees.service.js';
 import { FinanceAccess } from './finance-access.js';
+import { GatewayDirectory } from './gateway-directory.js';
 import { InvoicesController } from './invoices.controller.js';
 import { InvoicesService } from './invoices.service.js';
 import { LearningFinanceController } from './learning-finance.controller.js';
@@ -39,6 +40,7 @@ import { FinanceSettingsService } from './settings.service.js';
     FinanceExports,
     FinanceMessages,
     FinanceSettingsService,
+    GatewayDirectory,
     InvoicesService,
     Ledger,
     OnlinePayments,

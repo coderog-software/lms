@@ -12,6 +12,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { CourseAccess, CoursePeople, forbidden, matchesPerson } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { JobQueue } from '../jobs/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { attendanceCounts } from './attendance-counts.js';
@@ -29,6 +30,7 @@ export class ClassPeople {
     @Inject(CoursePeople) private readonly coursePeople: CoursePeople,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   async students(
@@ -158,6 +160,11 @@ export class ClassPeople {
       for (const person of people) {
         await this.record(tx, auth, client, 'class.student_added', person, row);
       }
+      await this.events.emit(
+        tx,
+        'class.student_added',
+        added.map(({ id }) => ({ classId, studentId: id })),
+      );
     });
   }
 
@@ -187,6 +194,7 @@ export class ClassPeople {
         .delete(classStudents)
         .where(and(eq(classStudents.classId, classId), eq(classStudents.userId, userId)));
       await this.record(tx, auth, client, 'class.student_removed', person, row);
+      await this.events.emit(tx, 'class.student_removed', [{ classId, studentId: userId }]);
     });
   }
 

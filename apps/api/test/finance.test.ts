@@ -62,8 +62,9 @@ beforeAll(async () => {
 afterAll(() => app.close());
 
 const bill = (of = tenant, userIds?: string[]) =>
-  runAsTenant({ ...of, name: of.slug, type: 'institute', status: 'active', cellId: 'main' }, () =>
-    app.get(Billing).run(userIds),
+  runAsTenant(
+    { ...of, name: of.slug, type: 'institute', status: 'active', cellId: 'main', host: null },
+    () => app.get(Billing).run(userIds),
   );
 
 const student = (place: string | null = tenant.units.south) =>

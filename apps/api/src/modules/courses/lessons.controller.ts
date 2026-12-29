@@ -29,7 +29,7 @@ import { FileService } from '../files/index.js';
 import { LessonsService } from './lessons.service.js';
 
 @ApiTags('Lessons')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1')
 export class LessonsController {
   constructor(

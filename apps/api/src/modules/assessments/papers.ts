@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { asc, eq, type SQL, sql } from 'drizzle-orm';
 import { LRUCache } from 'lru-cache';
 import { GRACE_SECONDS } from '@coderog/contracts';
 import { answers, questions, submissions } from '../../database/schema.js';
+import { Events } from '../events/index.js';
 import { currentTenant, type TenantTransaction } from '../tenancy/index.js';
 import type { AssessmentRow } from './assessment-access.js';
 import type { QuestionRow } from './marking.js';
@@ -10,6 +11,8 @@ import type { QuestionRow } from './marking.js';
 /** The questions of quizzes, and the steps at the end of an attempt. */
 @Injectable()
 export class Papers {
+  constructor(@Inject(Events) private readonly events: Events) {}
+
   /**
    * Thousands of students open the same exam in the same minute. The key has the version of the
    * paper, so a correction is seen at once on every server.
@@ -45,7 +48,11 @@ export class Papers {
    */
   async settle(tx: TenantTransaction, which?: SQL): Promise<void> {
     const due = await tx
-      .select({ id: submissions.id })
+      .select({
+        id: submissions.id,
+        assessmentId: submissions.assessmentId,
+        studentId: submissions.userId,
+      })
       .from(submissions)
       .where(
         sql`${submissions.status} = 'active' AND ${submissions.endsAt} < now() - ${GRACE_SECONDS} * interval '1 second'
@@ -57,6 +64,23 @@ export class Papers {
     await this.total(
       tx,
       due.map(({ id }) => id),
+    );
+    await this.announce(tx, due);
+  }
+
+  /** Tells other systems that work was handed in. */
+  async announce(
+    tx: TenantTransaction,
+    work: { id: string; assessmentId: string; studentId: string }[],
+  ): Promise<void> {
+    await this.events.emit(
+      tx,
+      'submission.submitted',
+      work.map(({ id, assessmentId, studentId }) => ({
+        submissionId: id,
+        assessmentId,
+        studentId,
+      })),
     );
   }
 

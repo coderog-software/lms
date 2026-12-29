@@ -66,7 +66,7 @@ export class PublicCoursesController {
  * a signed-in person. CourseAccess then decides for each course; courses.test.ts lists who may do what.
  */
 @ApiTags('Courses')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1/courses')
 export class CoursesController {
   constructor(
@@ -209,6 +209,7 @@ export class CoursesController {
   }
 
   @Get(':id/students')
+  @SignedIn({ apiKeys: 'enrollments.manage' })
   @ApiOperation({ summary: 'Students and their progress' })
   @ApiInput(courseStudentListQuerySchema, 'query')
   @ApiResult(courseStudentListSchema)
@@ -222,6 +223,7 @@ export class CoursesController {
   }
 
   @Post(':id/students')
+  @SignedIn({ apiKeys: 'enrollments.manage' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Enroll students' })
   @ApiInput(peopleIdsSchema)
@@ -236,6 +238,7 @@ export class CoursesController {
   }
 
   @Delete(':id/students/:userId')
+  @SignedIn({ apiKeys: 'enrollments.manage' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Remove a student. Their progress is kept' })
   @ApiProblems(401, 403, 404)

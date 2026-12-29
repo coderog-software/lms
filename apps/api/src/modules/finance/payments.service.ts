@@ -19,6 +19,7 @@ import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { forbidden, reaches } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { type FileRules, FileService } from '../files/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import {
@@ -48,6 +49,7 @@ export class PaymentsService implements OnModuleInit, FileRules {
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -239,6 +241,9 @@ export class PaymentsService implements OnModuleInit, FileRules {
         reason,
         owesAgain,
       });
+      await this.events.emit(tx, 'payment.refunded', [
+        { paymentId: id, studentId: row.studentId, kind: 'refund' },
+      ]);
       return this.detail(tx, id, true);
     });
   }

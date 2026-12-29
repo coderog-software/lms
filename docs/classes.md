@@ -35,10 +35,11 @@ and parents see that of their children.
 
 ## Online meetings
 
-| Choice                             | What happens                                           |
-| ---------------------------------- | ------------------------------------------------------ |
-| Private Jitsi room                 | The system makes a room that nobody can guess          |
-| Link from Zoom, Google Meet, Teams | You paste the link of a meeting that you created there |
+| Choice                             | What happens                                                                                                       |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Private Jitsi room                 | The system makes a room that nobody can guess                                                                      |
+| Zoom, Google Meet                  | The system makes one lasting meeting for the class. An administrator [connects the service](integrations.md) first |
+| Link from Zoom, Google Meet, Teams | You paste the link of a meeting that you created there                                                             |
 
 **Join the meeting** appears for students 15 minutes before a session, and only then do they get the
 address. Parents don't get it. On `meet.jit.si`, the teacher has to sign in to open the room. See

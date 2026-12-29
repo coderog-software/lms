@@ -30,6 +30,7 @@ import type { CsvRow } from '../../http/csv.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { Events } from '../events/index.js';
 import { type Composer, Messages } from '../messages/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { attendanceCounts } from './attendance-counts.js';
@@ -52,6 +53,7 @@ export class SessionsService implements OnModuleInit {
     @Inject(ClassAccess) private readonly access: ClassAccess,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Messages) private readonly messages: Messages,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -366,6 +368,9 @@ export class SessionsService implements OnModuleInit {
       if (values.some(({ status }) => status === 'absent')) {
         await this.messages.notify(tx, 'absence', [id], ABSENCE_AFTER_SECONDS);
       }
+      await this.events.emit(tx, 'attendance.recorded', [
+        { sessionId: id, classId: session.classId },
+      ]);
       return this.read(tx, auth, id);
     });
   }
@@ -520,7 +525,7 @@ export class SessionsService implements OnModuleInit {
     return { row, course, session };
   }
 
-  private record(
+  private async record(
     tx: TenantTransaction,
     auth: Auth,
     client: ClientInfo,
@@ -533,12 +538,15 @@ export class SessionsService implements OnModuleInit {
     row: ClassRow,
     session: SessionRow,
   ): Promise<void> {
-    return this.audit.record(tx, client, {
+    await this.audit.record(tx, client, {
       action,
       actor: { id: auth.userId, name: auth.displayName },
       target: { id: row.id, name: row.name },
       details: { lesson: session.id, startsAt: session.startsAt.toISOString() },
     });
+    await this.events.emit(tx, 'session.changed', [
+      { sessionId: session.id, classId: row.id, change: action.replace('session.', '') },
+    ]);
   }
 }
 

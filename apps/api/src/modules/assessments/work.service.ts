@@ -248,6 +248,7 @@ export class WorkService implements OnModuleInit, FileRules {
             .set({ status: 'submitted', submittedAt: new Date() })
             .where(eq(submissions.id, id));
         }
+        await this.papers.announce(tx, [{ ...work, studentId: work.userId }]);
       }
       return this.show(tx, auth, id);
     });

@@ -1,44 +1,16 @@
-/** What a payment service needs to know for one payment. */
-export interface CheckoutRequest {
-  /** Our own number of the payment. It comes back in every message. */
-  orderId: string;
-  title: string;
-  amount: number;
-  currency: string;
-  payer: {
-    firstName: string;
-    lastName: string;
-    email: string;
-    phone: string;
-    address: string;
-    city: string;
-    country: string;
-  };
-  /** The browser comes back to these. That says nothing about the money. */
-  returnUrl: string;
-  cancelUrl: string;
-  /** The service sends its messages here. */
-  notifyUrl: string;
-}
+import type { CheckoutRequest, PaymentMessage, PaymentNotice } from '@coderog/plugin-sdk';
+
+/** The same for our own payment services and for those of plugins. */
+export type { CheckoutRequest };
+export type GatewayMessage = PaymentMessage;
+export type GatewayNotice = PaymentNotice;
 
 export interface GatewayAccount {
   settings: Record<string, unknown>;
   secret: string;
 }
 
-export interface GatewayMessage {
-  orderId: string;
-  /** The number of the payment at the service. */
-  reference: string;
-  outcome: 'pending' | 'succeeded' | 'failed' | 'chargeback';
-  currency: string;
-  amount: number;
-}
-
-/**
- * A payment service. To add one, write this and list it in `index.ts`. The rest of the module, which
- * decides what a message changes, is the same for all of them.
- */
+/** A payment service that comes with the system. Others are plugins. */
 export interface PaymentGateway {
   readonly key: string;
   readonly currencies: readonly string[];

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { Permission, PresetRoleKey } from '@coderog/contracts';
+import type { Plugin } from '@coderog/plugin-sdk';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import pg from 'pg';
 import { createApp } from '../src/app.js';
@@ -40,8 +41,9 @@ export function testConfig(overrides: Partial<Record<keyof AppConfig, string>> =
 
 export async function startApp(
   overrides: Partial<Record<keyof AppConfig, string>> = {},
+  plugins: Plugin[] = [],
 ): Promise<NestFastifyApplication> {
-  const app = await createApp(testConfig(overrides));
+  const app = await createApp(testConfig(overrides), plugins);
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return app;

@@ -61,6 +61,23 @@ const configSchema = addressSchema
     /** For your own Jitsi server that only lets people in with a signed token. */
     JITSI_APP_ID: z.string().default(''),
     JITSI_APP_SECRET: z.string().default(''),
+    /**
+     * Lets webhooks go to http:// and to addresses inside your own network. Only for a server whose
+     * organizations you trust, because they could then reach whatever this server can reach.
+     */
+    PRIVATE_WEBHOOKS: booleanFlag,
+    /** Plugins to load, separated by commas: names of packages, or paths. See docs/plugins.md. */
+    PLUGINS: z
+      .string()
+      .default('')
+      .transform((value) =>
+        value
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean),
+      ),
+    /** Where those packages are installed: the folder that contains node_modules. */
+    PLUGINS_PATH: z.string().min(1).default('plugins'),
     /** Folder with the built web interface. Empty means API only. */
     WEB_ROOT: z.string().default(''),
   })

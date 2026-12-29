@@ -33,6 +33,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { seal } from '../identity/index.js';
 import { JobQueue } from '../jobs/index.js';
+import { Integrations } from '../integrations/index.js';
 import { Mailer } from '../mail/index.js';
 import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -55,12 +56,14 @@ export class MessageSettingsService {
     @Inject(Messages) private readonly messages: Messages,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Integrations) private readonly integrations: Integrations,
   ) {}
 
   get(): Promise<MessageSettings> {
     return this.db.run(async (tx) => {
       const channels = await tx.select().from(messageChannels);
       const rules = await tx.select().from(messageRules);
+      const plugins = await this.integrations.enabledWith(tx, 'sms');
       const account = (channel: MessageChannel) => {
         const row = channels.find((one) => one.channel === channel);
         const text = (name: string) => {
@@ -80,6 +83,8 @@ export class MessageSettingsService {
           senderId: sms.text('senderId'),
           accountSid: sms.text('accountSid'),
           sender: sms.text('sender'),
+          plugin: sms.text('plugin'),
+          plugins: plugins.map(({ plugin }) => ({ key: plugin.key, name: plugin.name })),
         },
         whatsapp: {
           enabled: whatsapp.enabled,
@@ -146,7 +151,12 @@ export class MessageSettingsService {
       const secret = input.secret
         ? seal(Buffer.from(input.secret), this.config.APP_KEY, secretContext(channel))
         : kept;
-      if (input.enabled && !secret) {
+      if (input.enabled && input.provider === 'plugin') {
+        const { plugin } = input.settings as { plugin?: string };
+        if (!(await this.integrations.enabled(tx, plugin ?? ''))?.plugin.sms) {
+          throw new ProblemException(409, 'plugin_off', 'Turn this service on first');
+        }
+      } else if (input.enabled && !secret) {
         throw new ProblemException(422, 'secret_required', 'Enter the key of the service first');
       }
       const values = {

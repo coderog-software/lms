@@ -1,4 +1,10 @@
-import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
+import {
+  applyDecorators,
+  createParamDecorator,
+  type ExecutionContext,
+  SetMetadata,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiExtension } from '@nestjs/swagger';
 import type { Permission, SessionInfo } from '@coderog/contracts';
 import type { FastifyRequest } from 'fastify';
 import type { Access } from './access.js';
@@ -7,7 +13,9 @@ import type { Access } from './access.js';
 export interface Auth {
   readonly userId: string;
   readonly displayName: string;
+  /** Empty when another system calls with an API key. */
   readonly sessionId: string;
+  readonly apiKey: { id: string; name: string } | null;
   readonly access: Access;
   readonly info: SessionInfo;
 }
@@ -21,8 +29,9 @@ declare module 'fastify' {
 export type AccessRule =
   | { kind: 'public' }
   /** `duringSetup`: also allowed while required two-factor login is not set up yet. */
-  | { kind: 'signed-in'; duringSetup: boolean }
-  | { kind: 'permission'; permission: Permission }
+  /** `apiKeys`: keys with this permission may call it too. Without it, no key may. */
+  | { kind: 'signed-in'; duringSetup: boolean; apiKeys: Permission | null }
+  | { kind: 'permission'; permission: Permission; apiKeys: boolean }
   /** Only on the platform's own address. The guard in the platform module checks it. */
   | { kind: 'platform'; superOnly: boolean; duringSetup: boolean };
 
@@ -32,15 +41,34 @@ export const ACCESS_RULE = 'coderog:access-rule';
 export const Public = () => SetMetadata(ACCESS_RULE, { kind: 'public' } satisfies AccessRule);
 
 /** Any signed-in person can call this, for their own account. */
-export const SignedIn = (options: { duringSetup?: boolean } = {}) =>
-  SetMetadata(ACCESS_RULE, {
-    kind: 'signed-in',
-    duringSetup: options.duringSetup ?? false,
-  } satisfies AccessRule);
+export const SignedIn = ({
+  duringSetup = false,
+  apiKeys,
+}: { duringSetup?: boolean; apiKeys?: Permission } = {}) =>
+  applyDecorators(
+    SetMetadata(ACCESS_RULE, {
+      kind: 'signed-in',
+      duringSetup,
+      apiKeys: apiKeys ?? null,
+    } satisfies AccessRule),
+    ...(apiKeys ? forKeys(apiKeys) : []),
+  );
 
-/** Needs this permission somewhere. The service then checks where. */
-export const RequirePermission = (permission: Permission) =>
-  SetMetadata(ACCESS_RULE, { kind: 'permission', permission } satisfies AccessRule);
+/** Needs this permission somewhere. The service then checks where. API keys can have it too. */
+export const RequirePermission = (
+  permission: Permission,
+  { apiKeys = true }: { apiKeys?: boolean } = {},
+) =>
+  applyDecorators(
+    SetMetadata(ACCESS_RULE, { kind: 'permission', permission, apiKeys } satisfies AccessRule),
+    ...(apiKeys ? forKeys(permission) : []),
+  );
+
+/** Shows in the API's description that a key can be used, and which permission it needs. */
+const forKeys = (permission: Permission) => [
+  ApiBearerAuth('apiKey'),
+  ApiExtension('x-permission', permission),
+];
 
 /** Any platform administrator, or only super admins. */
 export const PlatformOnly = (options: { superOnly?: boolean; duringSetup?: boolean } = {}) =>

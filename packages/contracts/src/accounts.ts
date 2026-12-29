@@ -300,6 +300,18 @@ export const AUDIT_ACTIONS = [
   'certificate.issued',
   'certificate.revoked',
   'data.exported',
+  'api_key.created',
+  'api_key.deleted',
+  'webhook.created',
+  'webhook.updated',
+  'webhook.deleted',
+  'integration.updated',
+  'integration.connected',
+  'integration.disconnected',
+  'domain.added',
+  'domain.verified',
+  'domain.removed',
+  'domain.preferred',
 ] as const;
 export const auditActionSchema = z.enum(AUDIT_ACTIONS);
 export type AuditAction = z.infer<typeof auditActionSchema>;

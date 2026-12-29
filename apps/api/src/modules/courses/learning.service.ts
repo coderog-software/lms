@@ -19,6 +19,7 @@ import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
+import { Events } from '../events/index.js';
 import { FileService } from '../files/index.js';
 import { JobQueue } from '../jobs/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
@@ -34,6 +35,7 @@ export class LearningService {
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(JobQueue) private readonly jobs: JobQueue,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   async myCourses(auth: Auth): Promise<MyCourseList> {
@@ -157,6 +159,7 @@ export class LearningService {
         target: person,
         details: { course: course.title },
       });
+      await this.events.emit(tx, 'enrollment.added', [{ courseId, studentId: auth.userId }]);
     });
   }
 

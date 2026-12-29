@@ -24,7 +24,7 @@ import { FILE_STORAGE, type FileStorage } from './storage.js';
 
 /** An upload starts at the thing that the file belongs to, such as a lesson. */
 @ApiTags('Files')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1/files')
 export class FilesController {
   constructor(

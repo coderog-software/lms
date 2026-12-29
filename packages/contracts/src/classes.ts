@@ -38,6 +38,13 @@ export const meetingSchema = z.discriminatedUnion('kind', [
       .max(1000)
       .pipe(z.url({ protocol: /^https$/, hostname: z.regexes.domain })),
   }),
+  z.object({
+    kind: z.literal('provider'),
+    /** Zoom, Google Meet or a plugin, which makes one lasting meeting for the class. */
+    provider: z.string().min(1).max(60),
+    /** The account there that holds the lessons. Null: the usual one of the organization. */
+    host: z.email().max(254).nullable().default(null),
+  }),
 ]);
 export type Meeting = z.infer<typeof meetingSchema>;
 
@@ -108,6 +115,8 @@ export const classDetailSchema = classSummarySchema.extend({
   endsOn: z.iso.date().nullable(),
   slots: z.array(weeklySlotSchema),
   meeting: meetingSchema,
+  /** Only for a meeting that a service makes: whether it is there, or why not. */
+  meetingState: z.object({ name: z.string(), ready: z.boolean(), error: z.string() }).nullable(),
   teachers: z.array(personSchema),
   can: z.object({
     /** Hold lessons: attendance, cancelling, moving and announcements. */
@@ -137,6 +146,19 @@ export const classStudentListSchema = z.object({
   items: z.array(classStudentSchema),
   nextCursor: z.uuid().nullable(),
 });
+
+/** Services that can make meetings here, for the people who set up classes. */
+export const meetingProviderListSchema = z.object({
+  items: z.array(
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      /** Another account than the usual one can hold a class. */
+      hosts: z.boolean(),
+    }),
+  ),
+});
+export type MeetingProviderList = z.infer<typeof meetingProviderListSchema>;
 
 // --- Lessons on the timetable -----------------------------------------------------
 

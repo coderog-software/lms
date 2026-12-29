@@ -4,6 +4,7 @@ import { JOIN_MINUTES_BEFORE } from '@coderog/contracts';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
+import { MeetingRooms } from './meeting-rooms.service.js';
 import { SessionsService } from './sessions.service.js';
 
 const MINUTE = 60_000;
@@ -19,6 +20,7 @@ export class MeetingsService {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(SessionsService) private readonly sessions: SessionsService,
+    @Inject(MeetingRooms) private readonly rooms: MeetingRooms,
   ) {}
 
   async join(auth: Auth, sessionId: string): Promise<string> {
@@ -40,6 +42,7 @@ export class MeetingsService {
       }
     }
     if (row.meetingKind === 'link') return row.meetingUrl!;
+    if (row.meetingKind === 'provider') return this.rooms.address(row, staff);
     return this.jitsiRoom(
       row.meetingRoom!,
       auth,

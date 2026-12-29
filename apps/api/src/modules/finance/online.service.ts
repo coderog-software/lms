@@ -5,6 +5,7 @@ import { gatewayMessages, payments, refunds } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
+import { Events } from '../events/index.js';
 import { PlanReader } from '../plans/index.js';
 import {
   currentTenant,
@@ -18,12 +19,8 @@ import {
   paymentNotFound,
   type PaymentRow,
 } from './finance-access.js';
-import {
-  type GatewayMessage,
-  gatewayOf,
-  payhere,
-  type PayhereAccountSettings,
-} from './gateways/index.js';
+import { GatewayDirectory } from './gateway-directory.js';
+import type { GatewayMessage, GatewayNotice } from './gateways/index.js';
 import { Ledger } from './ledger.js';
 import { PaymentsService } from './payments.service.js';
 import { FinanceSettingsService } from './settings.service.js';
@@ -48,36 +45,43 @@ export class OnlinePayments {
     @Inject(PaymentsService) private readonly payments: PaymentsService,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
     @Inject(PlanReader) private readonly plans: PlanReader,
+    @Inject(GatewayDirectory) private readonly gateways: GatewayDirectory,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   /** How people can pay here. */
   async options(): Promise<PaymentOptions> {
     return this.db.run(async (tx) => {
-      const account = await this.settings.account(tx, payhere.key);
-      const { missingFeatures } = await this.plans.read(tx);
-      const online = account?.enabled && !missingFeatures.includes('online_payments');
       return {
-        onlineCurrencies: online ? [...payhere.currencies] : [],
-        sandbox: Boolean(online && (account.settings as unknown as PayhereAccountSettings).sandbox),
+        online: (await this.available(tx)).map(({ key, name, currencies, sandbox }) => ({
+          gateway: key,
+          name,
+          currencies: [...currencies],
+          sandbox,
+        })),
         bankDetails: (await this.settings.read(tx)).bankDetails,
       };
     });
   }
 
+  private async available(tx: TenantTransaction) {
+    const { missingFeatures } = await this.plans.read(tx);
+    return missingFeatures.includes('online_payments') ? [] : this.gateways.enabled(tx);
+  }
+
   /** Begins a payment of everything that is still due of these invoices. */
   async checkout(
     auth: Auth,
-    { invoiceIds, payer }: CheckoutInput,
+    { gateway: key, invoiceIds, payer }: CheckoutInput,
     client: ClientInfo,
   ): Promise<Checkout> {
-    return this.db.run(async (tx) => {
-      const account = await this.settings.account(tx, payhere.key);
-      const { missingFeatures } = await this.plans.read(tx);
-      if (!account?.enabled || missingFeatures.includes('online_payments')) {
+    const { gateway, payment, title } = await this.db.run(async (tx) => {
+      const gateway = (await this.available(tx)).find((one) => one.key === key);
+      if (!gateway) {
         throw new ProblemException(409, 'online_payment_off', 'Online payment is off');
       }
       const { invoices, due, first } = await this.payments.payableByMe(tx, auth, invoiceIds);
-      if (!payhere.currencies.includes(first.currency)) {
+      if (!gateway.currencies.includes(first.currency)) {
         throw new ProblemException(
           422,
           'currency_not_supported',
@@ -104,7 +108,7 @@ export class OnlinePayments {
           studentId: first.studentId,
           orgUnitId: first.orgUnitId,
           method: 'online',
-          gateway: payhere.key,
+          gateway: gateway.key,
           status: 'pending',
           currency: first.currency,
           amount: due,
@@ -113,38 +117,48 @@ export class OnlinePayments {
           createdBy: auth.userId,
         })
         .returning();
-      const host = this.address.trustedHost(client.host);
-      const { id } = payment!;
-      return {
-        paymentId: id,
-        ...payhere.checkout(
-          {
-            orderId: id,
-            title: invoices.map(invoiceNumber).join(', '),
-            amount: due,
-            currency: first.currency,
-            payer,
-            returnUrl: this.address.url(`/fees/payments/${id}`, host),
-            cancelUrl: this.address.url(`/fees/payments/${id}?cancelled`, host),
-            notifyUrl: this.address.url(`/api/v1/payments/notify/${payhere.key}`, host),
-          },
-          account,
-        ),
-      };
+      return { gateway, payment: payment!, title: invoices.map(invoiceNumber).join(', ') };
     });
+
+    // The service of a plugin may have to be asked first, so this is outside the transaction.
+    const host = this.address.trustedHost(client.host);
+    const { id, amount, currency } = payment;
+    try {
+      const { url, fields } = await gateway.checkout({
+        orderId: id,
+        title,
+        amount,
+        currency,
+        payer,
+        returnUrl: this.address.url(`/fees/payments/${id}`, host),
+        cancelUrl: this.address.url(`/fees/payments/${id}?cancelled`, host),
+        notifyUrl: this.address.url(`/api/v1/payments/notify/${gateway.key}`, host),
+      });
+      return { paymentId: id, url, fields };
+    } catch (error) {
+      await this.db.run((tx) =>
+        tx
+          .update(payments)
+          .set({ status: 'failed' })
+          .where(and(eq(payments.id, id), eq(payments.status, 'pending'))),
+      );
+      throw error;
+    }
   }
 
   /** A message from a payment service. Anyone can call this, so only the signature counts. */
-  async receive(gatewayKey: string, body: Record<string, unknown>): Promise<void> {
-    const gateway = gatewayOf(gatewayKey);
-    if (!gateway) throw new ProblemException(404, 'not_found', 'Not found');
+  async receive(gatewayKey: string, notice: GatewayNotice): Promise<void> {
+    if (!this.gateways.knows(gatewayKey)) {
+      throw new ProblemException(404, 'not_found', 'Not found');
+    }
+    // Also when it is turned off: messages about payments that have begun still count.
+    const gateway = await this.db.run((tx) => this.gateways.find(tx, gatewayKey));
+    const message = gateway && (await gateway.read(notice));
+    if (!message) {
+      this.logger.warn({ gateway: gatewayKey }, 'A payment message was not genuine');
+      throw new ProblemException(400, 'invalid_signature', 'This message is not genuine');
+    }
     await this.db.run(async (tx) => {
-      const account = await this.settings.account(tx, gateway.key);
-      const message = account && gateway.read(body, account);
-      if (!message) {
-        this.logger.warn({ gateway: gateway.key }, 'A payment message was not genuine');
-        throw new ProblemException(400, 'invalid_signature', 'This message is not genuine');
-      }
       // Everything about one order waits here, so two messages never act at the same moment.
       const [payment] = UUID.test(message.orderId)
         ? await tx
@@ -264,6 +278,9 @@ export class OnlinePayments {
     await tx
       .insert(refunds)
       .values({ tenantId: currentTenant().id, paymentId: payment.id, kind: 'chargeback', amount });
+    await this.events.emit(tx, 'payment.refunded', [
+      { paymentId: payment.id, studentId: payment.studentId, kind: 'chargeback' },
+    ]);
   }
 
   private async byReference(

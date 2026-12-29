@@ -120,7 +120,7 @@ export class ReportsController {
   }
 
   @Get('terms')
-  @SignedIn()
+  @SignedIn({ apiKeys: 'reports.manage' })
   @ApiOperation({ summary: 'Terms of my places, for staff' })
   @ApiResult(termListSchema)
   @ApiProblems(401, 403)
@@ -312,7 +312,7 @@ export class CertificatesController {
   }
 
   @Get('certificates')
-  @SignedIn()
+  @SignedIn({ apiKeys: 'courses.manage' })
   @ApiOperation({ summary: 'Certificates of a course, for the people who edit it' })
   @ApiInput(certificateQuerySchema, 'query')
   @ApiResult(certificateListSchema)
@@ -325,7 +325,7 @@ export class CertificatesController {
   }
 
   @Post('certificates')
-  @SignedIn()
+  @SignedIn({ apiKeys: 'courses.manage' })
   @ApiOperation({ summary: 'Give certificates to students of a course' })
   @ApiInput(newCertificatesSchema)
   @ApiResult(certificateListSchema, 201)
@@ -339,7 +339,7 @@ export class CertificatesController {
   }
 
   @Post('certificates/:id/revoke')
-  @SignedIn()
+  @SignedIn({ apiKeys: 'courses.manage' })
   @HttpCode(200)
   @ApiOperation({ summary: 'Take a certificate back' })
   @ApiInput(revocationSchema)

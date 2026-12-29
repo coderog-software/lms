@@ -32,6 +32,7 @@ export class PublicAddress {
   }
 
   url(path: string, trustedHost: string | null): string {
-    return siteUrl(this.config, currentTenant().slug, trustedHost, path);
+    const { slug, host } = currentTenant();
+    return siteUrl(this.config, slug, trustedHost ?? host, path);
   }
 }

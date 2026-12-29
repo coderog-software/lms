@@ -20,6 +20,7 @@ import {
   classStudentListSchema,
   classUpdateSchema,
   courseListQuerySchema,
+  meetingProviderListSchema,
   newClassSchema,
   peopleIdsSchema,
   sessionDetailSchema,
@@ -32,6 +33,7 @@ import {
   type ClassStudent,
   type ClassUpdate,
   type CourseListQuery,
+  type MeetingProviderList,
   type NewClass,
   type PeopleIds,
   type SessionDetail,
@@ -43,17 +45,19 @@ import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { ClassPeople } from './class-people.service.js';
 import { ClassesService } from './classes.service.js';
+import { MeetingRooms } from './meeting-rooms.service.js';
 import { SessionsService } from './sessions.service.js';
 
 /** ClassAccess decides for each class. classes.test.ts lists who may do what. */
 @ApiTags('Classes')
-@SignedIn()
+@SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1/classes')
 export class ClassesController {
   constructor(
     @Inject(ClassesService) private readonly classes: ClassesService,
     @Inject(ClassPeople) private readonly people: ClassPeople,
     @Inject(SessionsService) private readonly sessions: SessionsService,
+    @Inject(MeetingRooms) private readonly rooms: MeetingRooms,
   ) {}
 
   @Get()
@@ -79,6 +83,14 @@ export class ClassesController {
     @Client() client: ClientInfo,
   ): Promise<ClassDetail> {
     return this.classes.create(auth, input, client);
+  }
+
+  @Get('meeting-providers')
+  @ApiOperation({ summary: 'Services that can make the online meeting of a class' })
+  @ApiResult(meetingProviderListSchema)
+  @ApiProblems(401)
+  meetingProviders(): Promise<MeetingProviderList> {
+    return this.rooms.providers();
   }
 
   @Get(':id')
@@ -115,6 +127,18 @@ export class ClassesController {
     await this.classes.delete(auth, id, client);
   }
 
+  @Post(':id/meeting')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Try again to make the online meeting' })
+  @ApiResult(classDetailSchema)
+  @ApiProblems(401, 403, 404, 409, 502)
+  makeMeeting(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ClassDetail> {
+    return this.classes.makeMeeting(auth, id);
+  }
+
   @Get(':id/candidates')
   @ApiOperation({ summary: 'People who could be added to the class, at most 20' })
   @ApiInput(candidateQuerySchema, 'query')
@@ -129,6 +153,7 @@ export class ClassesController {
   }
 
   @Get(':id/students')
+  @SignedIn({ apiKeys: 'enrollments.manage' })
   @ApiOperation({ summary: 'Students and their attendance' })
   @ApiInput(courseListQuerySchema, 'query')
   @ApiResult(classStudentListSchema)
@@ -142,6 +167,7 @@ export class ClassesController {
   }
 
   @Post(':id/students')
+  @SignedIn({ apiKeys: 'enrollments.manage' })
   @HttpCode(204)
   @ApiOperation({
     summary: 'Add students. They are enrolled in the course too, if they are not yet',
@@ -158,6 +184,7 @@ export class ClassesController {
   }
 
   @Delete(':id/students/:userId')
+  @SignedIn({ apiKeys: 'enrollments.manage' })
   @HttpCode(204)
   @ApiOperation({ summary: 'Remove a student from the class, but not from the course' })
   @ApiProblems(401, 403, 404)

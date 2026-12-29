@@ -32,6 +32,7 @@ import type { Auth } from '../access/index.js';
 import { AuditService } from '../audit/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { CourseAccess, forbidden, matchesPerson, reaches } from '../courses/index.js';
+import { Events } from '../events/index.js';
 import { JobQueue, Worker } from '../jobs/index.js';
 import { type Composer, Messages } from '../messages/index.js';
 import { OrganizationReader } from '../organization/index.js';
@@ -54,6 +55,7 @@ export class TermsService implements OnModuleInit {
     @Inject(Messages) private readonly messages: Messages,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(Worker) private readonly worker: Worker,
+    @Inject(Events) private readonly events: Events,
   ) {}
 
   onModuleInit(): void {
@@ -198,6 +200,7 @@ export class TermsService implements OnModuleInit {
         'report_card',
         all.map(({ id }) => id),
       );
+      await this.events.emit(tx, 'report_cards.published', [{ termId }]);
     });
   }
 

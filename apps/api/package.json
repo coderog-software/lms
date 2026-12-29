@@ -6,6 +6,8 @@
   "type": "module",
   "dependencies": {
     "@coderog/contracts": "workspace:*",
+    "@coderog/plugin-ai-questions": "workspace:*",
+    "@coderog/plugin-sdk": "workspace:*",
     "@fastify/cookie": "^11.1.6",
     "@fastify/helmet": "^13.2.1",
     "@fastify/static": "^10.1.12",

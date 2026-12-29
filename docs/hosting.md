@@ -43,7 +43,22 @@ for more when thousands of messages take too long. Organizations set up SMS and 
 Classes can use private rooms on a Jitsi server. The default is `meet.jit.si`, where whoever opens the
 room has to sign in. To use your own server, set `JITSI_URL`. If it only lets people in with a signed
 token, also set `JITSI_APP_ID` and `JITSI_APP_SECRET` to the values in its configuration. The token names
-teachers as owners of the room. Links from Zoom, Google Meet or Teams need no settings.
+teachers as owners of the room. Links that teachers paste need no settings.
+
+Organizations can also connect [Zoom or Google Meet](integrations.md#zoom) themselves.
+
+## Plugins
+
+`PLUGINS` in `.env` lists what this server loads. `@coderog/plugin-ai-questions` comes with it and offers
+[help with quiz questions](integrations.md#help-with-quiz-questions). Others go into the folder `plugins`. A
+plugin can do and read everything that the server can, so read
+[Installing a plugin](plugins.md#installing-a-plugin) first.
+
+## Webhooks into your own network
+
+[Webhooks](integrations.md#webhooks) and organizations choose addresses themselves, so the server refuses
+addresses inside your network. If you run it only for yourself and want to reach another program there, set
+`PRIVATE_WEBHOOKS=true`. Never do that when others can create organizations.
 
 ## Uploaded files
 
@@ -75,7 +90,8 @@ docker compose run --rm migrate node dist/cli/main.js tenant:create \
   --domain learn.sunrise.example
 ```
 
-`--domain` is optional. It marks the domain as verified, so check who owns it first.
+`--domain` is optional. It marks the domain as verified, so check who owns it first. Organizations can also
+add [their own domain](integrations.md#your-own-web-address), with a proof in the DNS.
 
 ## More than one application server
 

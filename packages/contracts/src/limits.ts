@@ -15,7 +15,14 @@ export const MAX_SUBMISSION_FILES = 10;
 export const SAVE_EVERY_SECONDS = 30;
 
 /** What a plan of the platform can switch on or off for an organization. */
-export const FEATURES = ['assessments', 'finance', 'online_payments', 'messaging'] as const;
+export const FEATURES = [
+  'assessments',
+  'finance',
+  'online_payments',
+  'messaging',
+  'integrations',
+  'custom_domain',
+] as const;
 export const MAX_SLIP_FILES = 3;
 
 export const MESSAGE_CHANNELS = ['email', 'sms', 'whatsapp'] as const;
@@ -34,6 +41,31 @@ export const MESSAGE_VALUES = {
 } as const;
 export type MessageKind = keyof typeof MESSAGE_VALUES;
 export const MESSAGE_KINDS = Object.keys(MESSAGE_VALUES) as [MessageKind, ...MessageKind[]];
+/** What a webhook can tell another system. */
+export const EVENT_TYPES = [
+  'person.created',
+  'person.updated',
+  'enrollment.added',
+  'enrollment.removed',
+  'class.student_added',
+  'class.student_removed',
+  'session.changed',
+  'attendance.recorded',
+  'assessment.published',
+  'submission.submitted',
+  'submission.marked',
+  'invoice.created',
+  'payment.received',
+  'payment.refunded',
+  'announcement.published',
+  'report_cards.published',
+  'certificate.issued',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
+export const MAX_API_KEYS = 50;
+export const MAX_WEBHOOKS = 10;
+export const MAX_DOMAINS = 5;
+
 /** Names in curly brackets that this kind of message has no value for. */
 export const unknownValues = (kind: MessageKind, text: string): string[] =>
   [...text.matchAll(/\{([^{}]*)\}/g)]

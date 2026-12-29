@@ -6,8 +6,8 @@ and web address.
 
 > **Status: first usable version.** A tutor can publish courses with lessons, videos and files, enroll
 > students, hold classes on a weekly timetable, take attendance, set assignments and timed exams,
-> collect fees, and send report cards and certificates to families. Zoom, Google Meet and plugins are
-> not built yet. See the [roadmap](#roadmap).
+> collect fees, and send report cards and certificates to families. It connects to Zoom, Google Meet
+> and other systems. See the [roadmap](#roadmap).
 
 ## Try it
 
@@ -57,6 +57,8 @@ docker compose run --rm migrate node dist/cli/main.js platform:invite --name "Yo
 - [Fees and payments](docs/payments.md): invoices, coupons, bank slips, PayHere and refunds
 - [Report cards, certificates and reports](docs/reports.md): terms, comments, analytics and spreadsheets
 - [Messages](docs/messages.md): email, SMS, WhatsApp and their texts
+- [Integrations](docs/integrations.md): Zoom, Google Meet, your own web address, the API and webhooks
+- [Writing a plugin](docs/plugins.md): connect another service
 - [Accounts and permissions](docs/accounts.md): signing in, roles and who can change whom
 - [Architecture](docs/architecture.md): tenant isolation and module rules
 - [Development](docs/development.md): run, test and change the code
@@ -74,7 +76,7 @@ The API is described at `/api/docs` on a running server.
 6. **Assignments, quizzes and exams: built**
 7. **Payments and subscription plans: built**
 8. **Communication, certificates and reports: built**
-9. Integrations and plugins
+9. **Integrations and plugins: built**
 10. Release 1.0
 
 ## License

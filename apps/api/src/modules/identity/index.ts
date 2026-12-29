@@ -5,6 +5,8 @@ import { OrganizationModule } from '../organization/index.js';
 import { AccessLinksService } from './access-links.service.js';
 import { AccountController } from './account.controller.js';
 import { AccountService } from './account.service.js';
+import { ApiKeysController } from './api-keys.controller.js';
+import { ApiKeysService } from './api-keys.service.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
@@ -26,11 +28,13 @@ import { UsersService } from './users.service.js';
     UsersController,
     ProfilesController,
     RolesController,
+    ApiKeysController,
   ],
   providers: [
     { provide: APP_GUARD, useClass: AuthGuard },
     AccessLinksService,
     AccountService,
+    ApiKeysService,
     AuthService,
     People,
     RateLimiter,

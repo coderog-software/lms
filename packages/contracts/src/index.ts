@@ -13,3 +13,4 @@ export * from './finance.js';
 export * from './money.js';
 export * from './messages.js';
 export * from './reports.js';
+export * from './integrations.js';
