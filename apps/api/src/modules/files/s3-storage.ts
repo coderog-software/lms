@@ -1,4 +1,5 @@
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
+import type { ReadableStream } from 'node:stream/web';
 import { AwsClient } from 'aws4fetch';
 import type { AppConfig } from '../../config/config.js';
 import { type Download, type FileStorage, START_BYTES, type StoredFile } from './storage.js';
@@ -56,6 +57,21 @@ export class S3Storage implements FileStorage {
     throw new Error('Browsers get files from S3 directly');
   }
 
+  async content(key: string): Promise<Readable | null> {
+    // Only the answer has to come soon. Reading a long recording can take a while.
+    const tooLate = new AbortController();
+    const timer = setTimeout(() => tooLate.abort(), 15_000);
+    const response = await this.client
+      .fetch(this.urlOf(key).href, { signal: tooLate.signal })
+      .finally(() => clearTimeout(timer));
+    if (response.status === 404) {
+      await response.body?.cancel();
+      return null;
+    }
+    if (!response.ok) throw await failure(response);
+    return Readable.fromWeb(response.body as ReadableStream);
+  }
+
   async inspect(key: string): Promise<StoredFile | null> {
     const response = await this.client.fetch(this.urlOf(key).href, {
       headers: { range: `bytes=0-${START_BYTES - 1}` },
@@ -79,6 +95,10 @@ export class S3Storage implements FileStorage {
     });
     if (!response.ok && response.status !== 404) throw await failure(response);
     await response.body?.cancel();
+  }
+
+  async deleteTenant(tenantId: string, fileIds: string[]): Promise<void> {
+    for (const id of fileIds) await this.delete(`${tenantId}/${id}`);
   }
 
   private urlOf(key: string): URL {

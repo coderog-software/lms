@@ -1,13 +1,15 @@
-import { Inject, Injectable } from '@nestjs/common';
-import type {
-  AccessLink,
-  NewOrganization,
-  Organization,
-  OrganizationDetail,
-  OrganizationList,
-  OrganizationListQuery,
-  OrganizationStatusChange,
-  PlatformOverview,
+import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import {
+  type AccessLink,
+  DELETION_DAYS,
+  type NewOrganization,
+  type Organization,
+  type OrganizationDeletion,
+  type OrganizationDetail,
+  type OrganizationList,
+  type OrganizationListQuery,
+  type OrganizationStatusChange,
+  type PlatformOverview,
 } from '@coderog/contracts';
 import { and, asc, count, desc, eq, gt, ilike, inArray, lt, or, sql } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
@@ -15,7 +17,7 @@ import { platformSettings, tenantDomains, tenants, userTokens } from '../../data
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import { hashToken, newToken } from '../identity/index.js';
-import { JobQueue } from '../jobs/index.js';
+import { JobQueue, Worker } from '../jobs/index.js';
 import { Mailer } from '../mail/index.js';
 import { siteUrl, TenantResolver } from '../tenancy/index.js';
 import { PlatformAuditService } from './platform-audit.service.js';
@@ -24,13 +26,15 @@ import { actor } from './platform-auth.service.js';
 import { PlatformDb, type PlatformTransaction } from './platform-db.js';
 import { provisionTenant } from './provision.js';
 
+/** Who does the work that nobody asked for at that moment. */
+const WORKER: ClientInfo = { ipAddress: '', userAgent: '', requestId: '', host: undefined };
 const INVITATION_MS = 72 * 3_600_000;
 
 export const slugTaken = () =>
   new ProblemException(409, 'slug_taken', 'Another organization uses this address');
 
 @Injectable()
-export class OrganizationsService {
+export class OrganizationsService implements OnModuleInit {
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     @Inject(PlatformDb) private readonly db: PlatformDb,
@@ -38,7 +42,12 @@ export class OrganizationsService {
     @Inject(TenantResolver) private readonly resolver: TenantResolver,
     @Inject(JobQueue) private readonly jobs: JobQueue,
     @Inject(Mailer) private readonly mailer: Mailer,
+    @Inject(Worker) private readonly worker: Worker,
   ) {}
+
+  onModuleInit(): void {
+    this.worker.handle('organization.delete', ({ tenantId }) => this.deleteDue(tenantId));
+  }
 
   async overview(): Promise<PlatformOverview> {
     return this.db.run(async (tx) => {
@@ -203,6 +212,73 @@ export class OrganizationsService {
     return changed;
   }
 
+  /** Everything is deleted after the waiting time, unless somebody cancels it. */
+  async planDeletion(
+    auth: PlatformAuth,
+    id: string,
+    { name }: OrganizationDeletion,
+    client: ClientInfo,
+  ): Promise<OrganizationDetail> {
+    return this.db.run(async (tx) => {
+      const [before] = await tx.select().from(tenants).where(eq(tenants.id, id)).for('update');
+      if (!before) throw notFound();
+      if (before.name !== name) {
+        throw new ProblemException(422, 'wrong_name', 'This is not the name of the organization');
+      }
+      if (before.status !== 'suspended') {
+        throw new ProblemException(409, 'not_suspended', 'Suspend the organization first');
+      }
+      if (!before.deleteAt) {
+        await tx
+          .update(tenants)
+          .set({ deleteAt: sql`now() + ${DELETION_DAYS} * interval '1 day'` })
+          .where(eq(tenants.id, id));
+        await this.audit.record(tx, client, {
+          action: 'organization.deletion_planned',
+          actor: actor(auth),
+          target: { id, name: before.name },
+        });
+      }
+      return this.read(tx, id);
+    });
+  }
+
+  async cancelDeletion(
+    auth: PlatformAuth,
+    id: string,
+    client: ClientInfo,
+  ): Promise<OrganizationDetail> {
+    return this.db.run(async (tx) => {
+      const [before] = await tx.select().from(tenants).where(eq(tenants.id, id)).for('update');
+      if (!before) throw notFound();
+      if (before.deleteAt) {
+        await tx.update(tenants).set({ deleteAt: null }).where(eq(tenants.id, id));
+        await this.audit.record(tx, client, {
+          action: 'organization.deletion_cancelled',
+          actor: actor(auth),
+          target: { id, name: before.name },
+        });
+      }
+      return this.read(tx, id);
+    });
+  }
+
+  /** Does nothing when it was cancelled at the last moment. The database checks the time itself. */
+  private async deleteDue(id: string): Promise<void> {
+    await this.db.run(async (tx) => {
+      const { rows } = await tx.execute<{ name: string; slug: string }>(
+        sql`SELECT name, slug FROM delete_due_tenant(${id})`,
+      );
+      if (!rows[0]) return;
+      await this.audit.record(tx, WORKER, {
+        action: 'organization.deleted',
+        target: { id, name: rows[0].name },
+        details: { slug: rows[0].slug },
+      });
+    });
+    this.resolver.forget(id);
+  }
+
   private async read(tx: PlatformTransaction, id: string): Promise<OrganizationDetail> {
     const [row] = await tx.select().from(tenants).where(eq(tenants.id, id));
     if (!row) throw notFound();
@@ -222,6 +298,7 @@ export class OrganizationsService {
     return {
       ...this.toOrganization(row),
       statusNote: row.statusNote,
+      deletionAt: row.deleteAt?.toISOString() ?? null,
       domains: domains.map(({ hostname, verifiedAt }) => ({
         hostname,
         verified: verifiedAt !== null,

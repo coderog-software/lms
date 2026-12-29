@@ -73,7 +73,9 @@ export class Worker {
 
   /** Queues the work that organizations need again and again. Several workers can do this at once. */
   async queueDue(): Promise<void> {
-    await this.database.pool.query('SELECT queue_due_billing($1)', [this.config.CELL_ID]);
+    await this.database.pool.query('SELECT queue_due_billing($1), queue_due_deletions($1)', [
+      this.config.CELL_ID,
+    ]);
   }
 
   /** Returns false when there was nothing to do. */

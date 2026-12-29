@@ -82,6 +82,8 @@ export type OrganizationList = z.infer<typeof organizationListSchema>;
 
 export const organizationDetailSchema = organizationSchema.extend({
   statusNote: z.string(),
+  /** When everything will be deleted, if somebody asked for that. */
+  deletionAt: z.iso.datetime().nullable(),
   domains: z.array(z.object({ hostname: z.string(), verified: z.boolean() })),
   /** Totals only. The platform never sees the people behind them. */
   usage: z.object({
@@ -105,6 +107,10 @@ export const organizationStatusChangeSchema = z.object({
   note: z.string().trim().max(500).default(''),
 });
 export type OrganizationStatusChange = z.infer<typeof organizationStatusChangeSchema>;
+
+/** The name of the organization, typed again. */
+export const organizationDeletionSchema = z.object({ name: z.string().trim().max(200) });
+export type OrganizationDeletion = z.infer<typeof organizationDeletionSchema>;
 
 export const platformOverviewSchema = z.object({
   active: z.number().int(),
@@ -169,6 +175,9 @@ export const PLATFORM_AUDIT_ACTIONS = [
   'organization.signed_up',
   'organization.suspended',
   'organization.reopened',
+  'organization.deletion_planned',
+  'organization.deletion_cancelled',
+  'organization.deleted',
   'admin.created',
   'admin.updated',
   'admin.access_link_created',

@@ -23,9 +23,13 @@ export interface FileStorage {
   /** Stores exactly `size` bytes, or nothing. */
   write(key: string, content: Readable, size: number): Promise<void>;
   read(key: string, range?: { start: number; end: number }): Readable;
+  /** All of it, for this server itself. Null when it is missing. */
+  content(key: string): Promise<Readable | null>;
   inspect(key: string): Promise<StoredFile | null>;
   /** Deleting something that is already gone is not an error. */
   delete(key: string): Promise<void>;
+  /** Everything of a tenant that is gone. These are the files that the database knew. */
+  deleteTenant(tenantId: string, fileIds: string[]): Promise<void>;
 }
 
 export const FILE_STORAGE = Symbol('FILE_STORAGE');

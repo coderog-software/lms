@@ -1278,5 +1278,22 @@
   "event.announcement.published": "نشر إعلان",
   "event.report_cards.published": "نشر التقارير الدراسية",
   "event.certificate.issued": "منح شهادة",
-  "event.test": "اختبار"
+  "event.test": "اختبار",
+  "exportAll": "تنزيل جميع البيانات",
+  "exportAllHint": "ملف ZIP واحد فيه كل شيء: الأشخاص والدورات والنتائج والمدفوعات وكل ملف مرفوع. يحتوي على بيانات شخصية، فاحفظه في مكان آمن.",
+  "exportAllStart": "تنزيل",
+  "exportAllStarted": "بدأ التنزيل. قد يستغرق بعض الوقت إذا كانت الملفات كثيرة.",
+  "deleteOrganization": "حذف المؤسسة",
+  "deleteOrganizationHint": "يُحذف كل شيء نهائيًا بعد {{days}} يومًا: الأشخاص والدورات والنتائج والمدفوعات والملفات. حتى ذلك الحين يستمر كل شيء كما كان، ويستطيع المالك إلغاء الحذف. نزّل جميع البيانات أولًا.",
+  "typeName": "اكتب الاسم للتأكيد: {{name}}",
+  "deletionPlanned": "ستُحذف هذه المؤسسة مع جميع بياناتها في {{time}}.",
+  "keepOrganization": "إلغاء الحذف",
+  "willBeDeleted": "موعد الحذف",
+  "platformDeleteHint": "يُحذف كل شيء نهائيًا بعد {{days}} يومًا. حتى ذلك الحين يمكنك الإلغاء. لا يتلقى المالك أي رسالة، فأخبره بنفسك. ولكي يتمكن من تنزيل بياناته، افتح الموقع من جديد.",
+  "audit.organization.deletion_planned": "تم التخطيط لحذف المؤسسة",
+  "audit.organization.deletion_cancelled": "أُلغي حذف المؤسسة",
+  "audit.organization.deleted": "حُذفت المؤسسة مع جميع بياناتها",
+  "error.wrong_name": "هذا ليس اسم المؤسسة.",
+  "error.only_organization": "يوجد على هذا الخادم مؤسسة واحدة فقط. يستطيع مشغّل الخادم إزالة التثبيت بالكامل.",
+  "error.not_suspended": "علّق المؤسسة أولًا."
 }

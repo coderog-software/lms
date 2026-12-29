@@ -23,6 +23,7 @@ ask another super admin, so it helps to have two.
 | Open or close sign-up                    | No             | Yes         |
 | See plans and what was paid              | Yes            | Yes         |
 | Change plans and give them               | No             | Yes         |
+| Delete a suspended organization          | No             | Yes         |
 | Read the platform's activity log         | No             | Yes         |
 
 These accounts are separate from the accounts of organizations. They always need two-factor login,
@@ -55,3 +56,19 @@ closed or deleted in either case: students go on with their lessons and exams, a
 
 Suspending closes a site for everyone and pauses its background work. Nothing is deleted. With several
 servers it can take up to 30 seconds. The note is visible to platform administrators only.
+
+## Deleting
+
+An owner can [delete their organization](accounts.md#delete-the-organization) without you. A super
+admin can also delete one that is suspended: open it, go to **Delete the organization** and type its
+name. It happens after 30 days, and you can cancel it until then. The owner gets no message from this, so
+tell them. If they want their data first, open the site again so that they can download it.
+
+Deleting removes everything the organization had, including its uploaded files. What stays:
+
+- What it paid you, under its name, and a line in the platform's activity log.
+- Your backups. They still contain it until you delete them, so keep them only as long as you need.
+  If you restore one from before the deletion, the organization is back, and you must delete it again.
+- Meetings that were made at Zoom or Google.
+
+Its web address becomes free, so someone else can take it.

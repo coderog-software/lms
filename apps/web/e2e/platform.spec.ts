@@ -227,6 +227,20 @@ test('an administrator adds an organization and another administrator', async ({
   await expectAccessible(page);
   await expectNoSidewaysScroll(page);
 
+  // Only a suspended organization can be deleted, and it can be kept after all.
+  const deletion = page.getByRole('region', { name: 'Delete the organization' });
+  await expect(deletion).toBeHidden();
+  await page.getByRole('button', { name: 'Suspend' }).click();
+  await page.getByRole('button', { name: 'Suspend' }).click();
+  await deletion.getByLabel('Type the name').fill('New Institute');
+  await expectAccessible(page);
+  await expectNoSidewaysScroll(page);
+  await deletion.getByRole('button', { name: 'Delete the organization' }).click();
+  await expect(page.getByText('Will be deleted')).toBeVisible();
+  await deletion.getByRole('button', { name: 'Cancel the deletion' }).click();
+  await deletion.getByRole('button', { name: 'Cancel the deletion' }).click();
+  await expect(page.getByText('Will be deleted')).toBeHidden();
+
   await page.getByRole('link', { name: 'Administrators' }).click();
   await page.getByLabel('Full name').fill('Second Admin');
   await page.getByLabel('Email address').fill(`${unique('second')}@example.com`);

@@ -21,7 +21,7 @@ import {
   type TenantTransaction,
 } from '../tenancy/index.js';
 import { detectImageType } from './image-type.js';
-import { tenantDetails } from './tenant-details.js';
+import { plannedDeletion, tenantDetails } from './tenant-details.js';
 
 /** What owners and administrators change about their organization. */
 @Injectable()
@@ -87,6 +87,7 @@ export class SettingsService {
         branches: branches?.total ?? 0,
         courses: opened?.total ?? 0,
         hasLogo: Boolean(settings?.logoUrl),
+        deletionAt: await plannedDeletion(tx),
       };
     });
   }

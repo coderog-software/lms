@@ -62,6 +62,8 @@ Then the site is closed for a moment and changes over.
 The data from before is still there, under the name `coderog_before_restore`. The script prints the command that
 deletes it. Uploaded files are only added, never deleted.
 
+An [organization that was deleted](platform.md#deleting) after the backup is back too. Delete it again.
+
 A backup from an older version of CodeROG works too. The database is updated at the end.
 
 ## Start again on a new server

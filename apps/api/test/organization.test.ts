@@ -85,6 +85,7 @@ describe('settings', () => {
       branches: 3,
       courses: 0,
       hasLogo: false,
+      deletionAt: null,
     });
   });
 });

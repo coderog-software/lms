@@ -93,6 +93,11 @@ const MATRIX: [
   ['change the logo', 'PUT', '/organization/logo', OWNER_ADMIN, {}],
   ['remove the logo', 'DELETE', '/organization/logo', OWNER_ADMIN],
   ['see all places', 'GET', '/organization/units', OWNER_ADMIN],
+  ['ask for all data', 'POST', '/organization/export', ['owner'], { password: 'wrong' }],
+  ['take all data out', 'GET', '/organization/export?key=x', ['owner']],
+  ['see when it will be deleted', 'GET', '/organization/deletion', ['owner']],
+  ['delete the organization', 'POST', '/organization/deletion', ['owner'], {}],
+  ['keep the organization', 'DELETE', '/organization/deletion', ['owner']],
   ['add a branch', 'POST', '/organization/units', OWNER_ADMIN, {}],
   [
     'change a branch',
@@ -209,7 +214,7 @@ describe.each(PRESET_ROLE_KEYS)('%s', (role) => {
     })),
   )('$name', async ({ method, url, payload, allowed }) => {
     const response = await people[role].call(method, url, payload);
-    if (allowed) expect([200, 204, 302, 400, 404, 422]).toContain(response.statusCode);
+    if (allowed) expect([200, 204, 302, 400, 404, 410, 422]).toContain(response.statusCode);
     else expect([response.statusCode, response.json().code]).toEqual([403, 'forbidden']);
   });
 });

@@ -135,7 +135,7 @@ export class AccountService {
   }
 
   /** Someone at an unlocked computer must not be able to take the account over. */
-  private async confirmPassword(auth: Auth, password: string): Promise<UserRow> {
+  async confirmPassword(auth: Auth, password: string): Promise<UserRow> {
     const limits = [passwordLimit(auth.userId)];
     await this.limiter.take(limits);
     const [user] = await this.db.run((tx) =>

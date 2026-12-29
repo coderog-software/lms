@@ -18,6 +18,10 @@ export interface JobPayloads {
   'plugins.event': { key: string; id: string; type: string; data: Record<string, unknown> };
   /** Removes a meeting at Zoom, Google or a plugin that no class uses any more. */
   'classes.meeting_remove': { provider: string; meeting: { id: string; joinUrl: string } };
+  /** Tells the owners that everything will be deleted at this time. */
+  'organization.deletion_mail': { at: string };
+  'organization.delete': { tenantId: string };
+  'organization.delete_files': { tenantId: string; fileIds: string[] };
   'mail.signup': { signupId: string };
   'mail.access_link': { userId: string; host: string | null; reason: 'invitation' | 'reset' };
 }

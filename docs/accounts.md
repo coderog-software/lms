@@ -51,6 +51,32 @@ The people who run the whole platform have separate accounts. See
 Sign-ins and changes are recorded together with the change itself. The application's database user
 can add to the log but can't change or delete it.
 
+## Download all data
+
+An owner can take everything out under **Settings**, with their password. The ZIP file holds:
+
+- `data`: every table as JSON, exactly as it is stored
+- `spreadsheets`: the same tables as CSV, for Excel and similar programs
+- `files`: every uploaded file, under its own name, and the logo
+- `README.txt`: what is what
+
+Passwords, sessions, API keys and the keys of payment and message services are not in it. The file
+can't be loaded into CodeROG again. For that, the person who runs the server uses a
+[backup](recovery.md). The activity log shows who downloaded the data.
+
+## Delete the organization
+
+An owner can do this under **Settings** with their password and the name of the organization. It happens
+after 30 days. Until then everything goes on as before, a notice is shown to the people who manage the
+organization, and any owner can cancel it. If the server sends email, all owners get a message at once and
+again 3 days before.
+
+Then all people, courses, results, invoices and files are gone for good. Your country may ask you
+to keep invoices for some years, so download all data first. What stays with the operator of the server
+is listed under [Deleting](platform.md#deleting).
+
+This exists only on a server with many organizations. With one organization, remove the installation.
+
 ## Code
 
 `packages/contracts/src/permissions.ts` lists the permissions and preset roles. The rules above are in

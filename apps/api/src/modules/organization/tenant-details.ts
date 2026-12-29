@@ -13,3 +13,12 @@ export async function tenantDetails(
   if (!details) throw new Error('This tenant does not exist');
   return details;
 }
+
+/** When the organization will be deleted, or null. */
+export async function plannedDeletion(tx: TenantTransaction): Promise<string | null> {
+  const { rows } = await tx.execute<{ at: Date | string | null }>(
+    sql`SELECT current_tenant_deletion() AS at`,
+  );
+  const at = rows[0]?.at;
+  return at ? new Date(at).toISOString() : null;
+}

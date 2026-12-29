@@ -18,6 +18,10 @@ class FileCleaner implements OnModuleInit {
     this.worker.handle('files.delete', async ({ fileIds }) => {
       for (const id of fileIds) await this.storage.delete(storageKey(id));
     });
+    // The tenant itself is gone by now.
+    this.worker.handle('organization.delete_files', async ({ tenantId, fileIds }) => {
+      await this.storage.deleteTenant(tenantId, fileIds);
+    });
   }
 }
 

@@ -7,6 +7,7 @@ import { AuditModule } from './modules/audit/index.js';
 import { AnnouncementsModule } from './modules/announcements/index.js';
 import { AssessmentsModule } from './modules/assessments/index.js';
 import { ClassesModule } from './modules/classes/index.js';
+import { ClosingModule } from './modules/closing/index.js';
 import { CoursesModule } from './modules/courses/index.js';
 import { DomainsModule } from './modules/domains/index.js';
 import { EventsModule } from './modules/events/index.js';
@@ -57,6 +58,7 @@ export class AppModule {
         FinanceModule,
         MessagesModule,
         ReportsModule,
+        ClosingModule,
         HealthModule,
         ...(config.TENANCY_MODE === 'multi' ? [DomainsModule, PlatformModule] : []),
       ],

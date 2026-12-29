@@ -8,6 +8,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../api';
+import { ClosingCards } from '../components/ClosingCards';
 import { CurrencySelect, LanguageSelect, TimeZoneSelect, TypeSelect } from '../components/choices';
 import { PlanCard } from '../components/PlanCard';
 import {
@@ -22,10 +23,11 @@ import {
   Success,
 } from '../components/ui';
 import { useAction, useLoad } from '../hooks';
-import { useSite } from '../session';
+import { useCan, useSite } from '../session';
 
 export default function Settings() {
   const { t } = useTranslation();
+  const can = useCan();
   const { data, error, reload } = useLoad<OrganizationSettings>('/organization/settings');
   return (
     <Page title={t('settings')}>
@@ -34,6 +36,7 @@ export default function Settings() {
           <Details initial={data} />
           <Logo />
           <PlanCard />
+          {can('organization.own') && <ClosingCards />}
         </>
       ) : (
         <LoadState error={error} reload={reload} />

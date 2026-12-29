@@ -7,7 +7,7 @@ import { Children, MyCourses, PublicCourses } from '../components/HomeCourses';
 import { LatestAnnouncements, MyClasses, NextSessions } from '../components/HomeClasses';
 import { NextTasks } from '../components/Tasks';
 import { Card, LoadState, Page, Totals } from '../components/ui';
-import { useLoad } from '../hooks';
+import { useDateTime, useLoad } from '../hooks';
 import type { TextKey } from '../i18n';
 import { useCan, useMember, useSite } from '../session';
 
@@ -59,6 +59,7 @@ export function Home() {
 function Dashboard() {
   const { t } = useTranslation();
   const { site } = useSite();
+  const dateTime = useDateTime();
   const { data, error, reload } = useLoad<Overview>('/organization/overview');
   if (!data) return <LoadState error={error} reload={reload} />;
 
@@ -71,6 +72,14 @@ function Dashboard() {
   ];
   return (
     <>
+      {data.deletionAt && (
+        <p className="mt-6 max-w-2xl rounded border border-red-300 bg-red-50 p-3 text-red-900">
+          {t('deletionPlanned', { time: dateTime(data.deletionAt) })}{' '}
+          <Link to="/settings" className="underline">
+            {t('settings')}
+          </Link>
+        </p>
+      )}
       <Totals
         items={[
           [t('activePeople'), data.activePeople],

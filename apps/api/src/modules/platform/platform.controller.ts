@@ -18,6 +18,7 @@ import {
   newOrganizationSchema,
   newPlatformAdminResultSchema,
   newPlatformAdminSchema,
+  organizationDeletionSchema,
   organizationDetailSchema,
   organizationListQuerySchema,
   organizationListSchema,
@@ -37,6 +38,7 @@ import {
   type NewOrganizationResult,
   type NewPlatformAdmin,
   type NewPlatformAdminResult,
+  type OrganizationDeletion,
   type OrganizationDetail,
   type OrganizationList,
   type OrganizationListQuery,
@@ -151,6 +153,35 @@ export class OrganizationsController {
     @Client() client: ClientInfo,
   ): Promise<OrganizationDetail> {
     return this.organizations.changeStatus(auth, id, input, client);
+  }
+
+  @Post('organizations/:id/deletion')
+  @HttpCode(200)
+  @PlatformOnly({ superOnly: true })
+  @ApiOperation({ summary: 'Delete a suspended organization with everything in it, after 30 days' })
+  @ApiInput(organizationDeletionSchema)
+  @ApiResult(organizationDetailSchema)
+  @ApiProblems(400, 401, 403, 404, 409, 422)
+  planDeletion(
+    @CurrentAdmin() auth: PlatformAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(organizationDeletionSchema) input: OrganizationDeletion,
+    @Client() client: ClientInfo,
+  ): Promise<OrganizationDetail> {
+    return this.organizations.planDeletion(auth, id, input, client);
+  }
+
+  @Delete('organizations/:id/deletion')
+  @PlatformOnly({ superOnly: true })
+  @ApiOperation({ summary: 'Keep an organization that was to be deleted' })
+  @ApiResult(organizationDetailSchema)
+  @ApiProblems(401, 403, 404)
+  cancelDeletion(
+    @CurrentAdmin() auth: PlatformAuth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Client() client: ClientInfo,
+  ): Promise<OrganizationDetail> {
+    return this.organizations.cancelDeletion(auth, id, client);
   }
 }
 

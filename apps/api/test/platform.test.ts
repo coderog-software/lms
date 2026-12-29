@@ -273,6 +273,23 @@ describe('organizations', () => {
     ]);
   });
 
+  it('are deleted 30 days after a super admin asked, unless cancelled', async () => {
+    const tenant = await freshTenant();
+    const url = `/platform/organizations/${tenant.id}/deletion`;
+    const name = `Tenant ${tenant.slug}`;
+    expect(await code(helper.call('POST', url, { name }))).toEqual([403, 'forbidden']);
+    expect(await code(boss.call('POST', url, { name: 'Other' }))).toEqual([422, 'wrong_name']);
+    // The people in it must have noticed first.
+    expect(await code(boss.call('POST', url, { name }))).toEqual([409, 'not_suspended']);
+    await helper.call('PUT', `/platform/organizations/${tenant.id}/status`, {
+      status: 'suspended',
+      note: '',
+    });
+    const { deletionAt } = (await boss.call('POST', url, { name })).json<OrganizationDetail>();
+    expect(Date.parse(deletionAt!) - Date.now()).toBeGreaterThan(29.9 * 86_400_000);
+    expect((await boss.call('DELETE', url)).json<OrganizationDetail>().deletionAt).toBeNull();
+  });
+
   it('can be searched and filtered, page by page', async () => {
     const word = randomBytes(5).toString('hex');
     for (const n of [1, 2, 3]) {

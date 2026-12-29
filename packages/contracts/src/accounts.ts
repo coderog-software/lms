@@ -239,6 +239,8 @@ export const AUDIT_ACTIONS = [
   'security.updated',
   'organization.updated',
   'organization.logo_changed',
+  'organization.deletion_planned',
+  'organization.deletion_cancelled',
   'branch.created',
   'branch.updated',
   'branch.deleted',

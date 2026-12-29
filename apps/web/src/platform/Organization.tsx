@@ -1,4 +1,4 @@
-import type { OrganizationDetail } from '@coderog/contracts';
+import { DELETION_DAYS, type OrganizationDetail } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
@@ -9,16 +9,19 @@ import {
   Details,
   ErrorMessage,
   Field,
+  Form,
   LoadState,
   Page,
   Totals,
 } from '../components/ui';
 import { SubscriptionCard } from './SubscriptionCard';
 import { useAction, useDateTime, useLoad } from '../hooks';
+import { useAdmin } from '../session';
 
 export default function Organization() {
   const { t } = useTranslation();
   const dateTime = useDateTime();
+  const admin = useAdmin();
   const { id = '' } = useParams();
   const { data, error, reload, setData } = useLoad<OrganizationDetail>(`/organizations/${id}`);
   if (!data) {
@@ -54,6 +57,9 @@ export default function Organization() {
               t('ownDomain'),
               `${hostname} (${verified ? t('verified') : t('notVerified')})`,
             ]),
+            ...(data.deletionAt
+              ? [[t('willBeDeleted'), dateTime(data.deletionAt)] as [string, string]]
+              : []),
             [t('created'), dateTime(data.createdAt)],
             [t('lastSignIn'), usage.lastLoginAt ? dateTime(usage.lastLoginAt) : t('never')],
           ]}
@@ -61,6 +67,9 @@ export default function Organization() {
       </Card>
       <SubscriptionCard organizationId={id} />
       <Status key={data.status} organization={data} onChange={setData} />
+      {admin?.role === 'super_admin' && (data.deletionAt || data.status === 'suspended') && (
+        <Deletion organization={data} onChange={setData} />
+      )}
     </Page>
   );
 }
@@ -101,6 +110,55 @@ function Status({
         />
       </div>
       <ErrorMessage error={change.error} />
+    </Card>
+  );
+}
+
+function Deletion({
+  organization,
+  onChange,
+}: {
+  organization: OrganizationDetail;
+  onChange: (organization: OrganizationDetail) => void;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState('');
+  const path = `/organizations/${organization.id}/deletion`;
+  const plan = useAction(async () => {
+    onChange(await api<OrganizationDetail>('POST', path, { name }));
+    setName('');
+  });
+  const cancel = useAction(async () => onChange(await api<OrganizationDetail>('DELETE', path)));
+  return (
+    <Card title={t('deleteOrganization')}>
+      {organization.deletionAt ? (
+        <>
+          <ConfirmButton
+            label={t('keepOrganization')}
+            busy={cancel.busy}
+            onConfirm={() => void cancel.run()}
+          />
+          <ErrorMessage error={cancel.error} />
+        </>
+      ) : (
+        <>
+          <p>{t('platformDeleteHint', { days: DELETION_DAYS })}</p>
+          <Form
+            onSubmit={() => void plan.run()}
+            submit={t('deleteOrganization')}
+            busy={plan.busy}
+            error={plan.error}
+          >
+            <Field
+              label={t('typeName', { name: organization.name })}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="off"
+              required
+            />
+          </Form>
+        </>
+      )}
     </Card>
   );
 }

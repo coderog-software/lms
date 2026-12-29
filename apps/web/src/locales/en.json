@@ -1278,5 +1278,22 @@
   "event.announcement.published": "News is announced",
   "event.report_cards.published": "Report cards are published",
   "event.certificate.issued": "A certificate is given",
-  "event.test": "Test"
+  "event.test": "Test",
+  "exportAll": "Download all data",
+  "exportAllHint": "One ZIP file with everything: people, courses, results, payments and every uploaded file. It contains personal details, so keep it in a safe place.",
+  "exportAllStart": "Download",
+  "exportAllStarted": "The download has started. With many files it can take a while.",
+  "deleteOrganization": "Delete the organization",
+  "deleteOrganizationHint": "Everything is deleted for good after {{days}} days: people, courses, results, payments and files. Until then all goes on as before, and an owner can cancel it. Download all data first.",
+  "typeName": "Type the name to confirm: {{name}}",
+  "deletionPlanned": "This organization will be deleted with all its data on {{time}}.",
+  "keepOrganization": "Cancel the deletion",
+  "willBeDeleted": "Will be deleted",
+  "platformDeleteHint": "Everything is deleted for good after {{days}} days. Until then you can cancel it. The owner gets no message, so tell them yourself. To let them download their data, open the site again.",
+  "audit.organization.deletion_planned": "Deletion of the organization planned",
+  "audit.organization.deletion_cancelled": "Deletion of the organization cancelled",
+  "audit.organization.deleted": "Organization deleted with all its data",
+  "error.wrong_name": "This is not the name of the organization.",
+  "error.only_organization": "This server has only one organization. Its operator can remove the whole installation.",
+  "error.not_suspended": "Suspend the organization first."
 }

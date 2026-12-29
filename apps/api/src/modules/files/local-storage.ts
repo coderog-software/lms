@@ -6,6 +6,8 @@ import { pipeline } from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
 import { type FileStorage, START_BYTES, type StoredFile, WrongSizeError } from './storage.js';
 
+const ID = /^[0-9a-f-]{36}$/;
+
 /** Keeps files in a folder. Several servers can share one, such as a Docker volume. */
 export class LocalStorage implements FileStorage {
   private readonly root: string;
@@ -41,6 +43,15 @@ export class LocalStorage implements FileStorage {
     return createReadStream(this.pathOf(key), range);
   }
 
+  async content(key: string): Promise<Readable | null> {
+    try {
+      return (await open(this.pathOf(key))).createReadStream();
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      throw error;
+    }
+  }
+
   async inspect(key: string): Promise<StoredFile | null> {
     try {
       const file = await open(this.pathOf(key));
@@ -59,6 +70,12 @@ export class LocalStorage implements FileStorage {
 
   async delete(key: string): Promise<void> {
     await rm(this.pathOf(key), { force: true });
+  }
+
+  async deleteTenant(tenantId: string): Promise<void> {
+    if (!ID.test(tenantId)) throw new Error('Not a tenant');
+    // With the folder also go the remains of uploads that broke off.
+    await rm(path.join(this.root, tenantId), { recursive: true, force: true });
   }
 
   private pathOf(key: string): string {

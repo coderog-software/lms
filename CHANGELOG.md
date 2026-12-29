@@ -3,6 +3,13 @@
 Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
 [Semantic Versioning](https://semver.org): only a new first number can ask you to change something.
 
+## 1.1.0
+
+- Owners can download all data of their organization in one ZIP file. See
+  [Download all data](docs/accounts.md#download-all-data).
+- Owners, and super admins of the platform, can delete an organization. It happens after 30 days and
+  can be cancelled until then. See [Delete the organization](docs/accounts.md#delete-the-organization).
+
 ## 1.0.0
 
 The first stable version.
@@ -23,7 +30,7 @@ The first stable version.
 - PayHere, Notify.lk, Twilio, WhatsApp, Zoom, Google Meet and the AI plugin were tested only with
   imitations of these services, never with real accounts. Try yours before you depend on it.
 - Native speakers have not reviewed the Sinhala, Tamil and Arabic texts.
-- An organization can be closed, but not yet deleted or exported as a whole.
+- An organization can be closed, but not yet deleted or exported as a whole. Version 1.1.0 can.
 - Uploads are not checked for viruses.
 
 ### If you installed it before this version

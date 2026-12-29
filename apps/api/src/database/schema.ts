@@ -618,6 +618,7 @@ export const tenants = pgTable('tenants', {
   statusNote: text('status_note').notNull().default(''),
   planId: uuid('plan_id'),
   paidUntil: date('paid_until'),
+  deleteAt: instant('delete_at'),
   createdAt: instant('created_at').notNull().defaultNow(),
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
@@ -718,7 +719,9 @@ export const plans = pgTable('plans', {
 
 export const planPayments = pgTable('plan_payments', {
   id: ownId(),
-  orgId: uuid('org_id').notNull(),
+  /** Empty after the organization was deleted. Its name then stays. */
+  orgId: uuid('org_id'),
+  orgName: text('org_name'),
   planName: text('plan_name').notNull(),
   paidUntil: date('paid_until'),
   amount: money('amount').notNull(),

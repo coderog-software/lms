@@ -53,6 +53,7 @@ module is not loaded in `single` mode.
 apps/api/src/modules/
 ├── tenancy/        Finds the tenant and guards the database
 ├── organization/   Settings, branding and branches
+├── closing/        Takes all data out, and deletes an organization
 ├── platform/       Sign-up, organizations and platform administrators
 ├── access/         What a person may do, and the decorators that protect routes
 ├── identity/       Signing in, sessions, people and roles
@@ -167,6 +168,8 @@ person waits for.
 2. Copy the policy, `FORCE ROW LEVEL SECURITY` and `GRANT` lines from `0002_organization.sql`.
 3. Use `(tenant_id, other_id)` for foreign keys to other tenant tables.
 4. Add the table to `apps/api/src/database/schema.ts`.
+5. Say in `apps/api/src/modules/closing/exported-tables.ts` if owners get it when they download all
+   data. A test fails until you do. Rows go away with the organization by `ON DELETE CASCADE`.
 
 ## Cells
 
