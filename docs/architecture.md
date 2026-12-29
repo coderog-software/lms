@@ -32,6 +32,14 @@ break them.
 Each server remembers an address for 30 seconds, so a suspended tenant can keep working for up to 30
 seconds on other servers.
 
+## Database connections
+
+- `transaction()` in `database/connections.ts` is used instead of the one of Drizzle, which loses a
+  connection when the database stops at the wrong moment. While the database is away, requests get a `503`
+  and browsers try again.
+- A query that is used often gets a name, so PostgreSQL plans it once for each connection. PgBouncer passes
+  these names on. Row-level security is part of the plan and reads the tenant each time.
+
 ## The platform's own site
 
 In `multi` mode, `BASE_DOMAIN` itself belongs to no tenant. It serves only `/api/v1/platform`, and

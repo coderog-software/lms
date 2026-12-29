@@ -93,60 +93,87 @@ docker compose run --rm migrate node dist/cli/main.js tenant:create \
 `--domain` is optional. It marks the domain as verified, so check who owns it first. Organizations can also
 add [their own domain](integrations.md#your-own-web-address), with a proof in the DNS.
 
+## Which size
+
+Measured with the [load tests](development.md#load-tests) on one machine with 4 cores, which also had to make
+the requests. In the last column, 19 of 20 requests were answered within that time.
+
+| Setup                                      | Cores                       | Requests each second | Answered within |
+| ------------------------------------------ | --------------------------- | -------------------- | --------------- |
+| `compose.yaml`                             | 1, with 2 GB of memory      | 50                   | 0.03 seconds    |
+| The same                                   | 1, with 2 GB of memory      | 150                  | 0.15 seconds    |
+| With `compose.scale.yaml`                  | 3                           | 300                  | 0.02 seconds    |
+| With `compose.scale.yaml`, `APP_SERVERS=3` | 4, shared with the requests | 500                  | 0.03 seconds    |
+
+More than that needs several machines, which we have not measured. From the work that each request
+caused, we expect 1,500 requests each second to need about 8 application servers and a database with 4 cores.
+
+A student who works through lessons makes a request every few seconds, so 300 each second are roughly
+1,500 people at the same moment. An application server uses one core, so more servers than cores don't help.
+
 ## More than one application server
 
 ```sh
 docker compose -f compose.yaml -f compose.https.yaml -f compose.scale.yaml up -d --build
 ```
 
-This adds PgBouncer and runs two application servers. Set `APP_SERVERS` in `.env` for more. They all
-run on one machine; for several machines, run the same image and point `DATABASE_URL` at PgBouncer.
+This adds PgBouncer, a pooler that lets many servers share a few connections to the database, and runs two
+application servers. Set `APP_SERVERS` in `.env` for more. If one stops, the others carry on.
 
-## Backups
+## A database on its own server
 
-Dump as the `postgres` user, because row-level security also applies to the table owner:
+For a site that must stay open when a machine fails, let the database run elsewhere, with a standby that
+takes over under the same address. Most cloud providers sell PostgreSQL like that. Use version 18.
 
-```sh
-docker compose exec -T db pg_dump -U postgres -Fc coderog > coderog.dump
-```
+1. Connect as the administrator of the database and create the users. Take the passwords from `.env`:
 
-Uploaded files are not in the database. Unless they are in S3, copy them too:
+   ```sql
+   CREATE ROLE coderog_owner LOGIN NOBYPASSRLS PASSWORD '...';     -- OWNER_PASSWORD
+   CREATE ROLE coderog_app LOGIN NOBYPASSRLS PASSWORD '...';       -- APP_PASSWORD
+   CREATE ROLE coderog_platform LOGIN NOBYPASSRLS PASSWORD '...';  -- PLATFORM_PASSWORD
+   GRANT coderog_owner TO CURRENT_USER;
+   CREATE DATABASE coderog OWNER coderog_owner;
+   REVOKE ALL ON DATABASE coderog FROM PUBLIC;
+   GRANT CONNECT ON DATABASE coderog TO coderog_app, coderog_platform;
+   ```
 
-```sh
-docker compose exec -T app tar -C /data/files -cz . > files.tar.gz
-```
+2. Connect to the new database `coderog` and set the rights there:
 
-Restore into an empty database:
+   ```sql
+   ALTER SCHEMA public OWNER TO coderog_owner;
+   REVOKE ALL ON SCHEMA public FROM PUBLIC;
+   GRANT USAGE ON SCHEMA public TO coderog_app, coderog_platform;
+   ```
 
-```sh
-docker compose stop app worker
-docker compose exec -T db pg_restore -U postgres -d coderog --clean --if-exists < coderog.dump
-docker compose start app worker
-docker compose exec -T app tar -C /data/files -xz < files.tar.gz
-```
+3. Set these in `.env`, then start:
 
-Keep copies on another machine, along with `.env`. Without its `APP_KEY`, two-factor codes from a
-restored database don't work; people then need a recovery code or a reset.
+   ```sh
+   DATABASE_HOST=db.example.com:5432
+   DATABASE_OPTIONS=?sslmode=require
+   DATABASE_TLS=require
+   COMPOSE_FILE=compose.yaml:compose.https.yaml:compose.scale.yaml:compose.database.yaml
+   ```
 
-## Upgrades
+   With `sslmode=require`, the application also checks the certificate of the database. Many providers sign
+   it themselves. Download their certificate file then, and set `DATABASE_CA=./database-ca.pem`.
 
-Take a backup, then:
+Ask for a standby that confirms each change before it counts (synchronous). Otherwise the last
+moments before a failure can be lost. In our test with 1,000 students in an exam, the site was away for the
+time the standby needed to take over plus about one second, and no answer was lost. Browsers keep
+answers and send them again.
 
-```sh
-git pull
-docker compose up -d --build
-```
+## Several machines
 
-Installations from before phase 3 (platform administration) need a new password and database user
-once, between those two commands:
+Run the same version and the same `.env` on each machine, with a load balancer in front that handles HTTPS
+and checks `/health/ready`. This needs [S3](#uploaded-files) for uploads and a database on its own server.
+Follow [Behind another web server](#behind-another-web-server) for the load balancer. Upgrade one machine
+first; it updates the database.
 
-```sh
-./setup.sh                      # adds missing secrets to .env and changes nothing else
-docker compose up -d --wait db
-docker compose exec db sh /docker-entrypoint-initdb.d/02-platform-role.sh
-```
+We have tested several servers on one machine, but not yet several machines.
 
-Database updates run before the new version starts. Use the same `-f` files that you started with.
+## Backups and upgrades
+
+See [Backups, upgrades and recovery](recovery.md). Set up nightly backups before people use the site.
 
 ## Behind another web server
 

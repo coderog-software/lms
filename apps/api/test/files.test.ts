@@ -5,11 +5,11 @@ import path from 'node:path';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
 import type { CourseDetail, FileUpload, Lesson, FileInfo } from '@coderog/contracts';
 import { AwsClient } from 'aws4fetch';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { parseRange } from '../src/modules/files/index.js';
 import { FILE_STORAGE, type FileStorage, matchesType } from '../src/modules/files/index.js';
 import { runAsTenant, TenantResolver } from '../src/modules/tenancy/index.js';
-import { Worker } from '../src/modules/jobs/index.js';
+import { JobQueue, Worker } from '../src/modules/jobs/index.js';
 import {
   addPerson,
   asOwner,
@@ -219,17 +219,17 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
     ];
     const stored = (id: string) => app.get<FileStorage>(FILE_STORAGE).inspect(`${tenant.id}/${id}`);
     expect((await stored(ids[0]!))?.size).toBe(3);
+    // Not read from the table: workers of other tests take jobs from there at any moment.
+    const added = vi.spyOn(app.get(JobQueue), 'add');
     expect((await owner.call('DELETE', `/lessons/${one}`)).statusCode).toBe(204);
     expect((await owner.call('DELETE', `/courses/${course.id}`)).statusCode).toBe(204);
 
-    // Runs this tenant's jobs itself, so it does not disturb the queue of other tests.
-    const jobs = await asOwner(tenant, (client) =>
-      client.query<{ payload: { fileIds: string[] } }>(
-        `SELECT payload FROM jobs WHERE type = 'files.delete'`,
-      ),
+    const queued = added.mock.calls.flatMap(([, type, payload]) =>
+      type === 'files.delete' ? (payload as { fileIds: string[] }).fileIds : [],
     );
-    const queued = jobs.rows.flatMap((row) => row.payload.fileIds);
+    added.mockRestore();
     expect(queued).toEqual(expect.arrayContaining(ids));
+    // Runs the job itself, so it does not disturb the queue of other tests.
     const owned = (await app.get(TenantResolver).resolve(tenant.host))!;
     const handlers = (
       app.get<unknown>(Worker) as {

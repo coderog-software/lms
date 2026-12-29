@@ -253,7 +253,11 @@ export function Success({ children }: { children: ReactNode }) {
 
 export function Loading() {
   const { t } = useTranslation();
-  return <p className="mt-6 text-slate-600">{t('loading')}</p>;
+  return (
+    <p aria-busy className="mt-6 text-slate-600">
+      {t('loading')}
+    </p>
+  );
 }
 
 /** What to show while something loads or after loading failed. */

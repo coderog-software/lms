@@ -4,7 +4,7 @@ An open-source learning management system for one tutor, or for a network of ins
 countries. One installation can host many organizations (tenants), each with its own data, branding
 and web address.
 
-> **Status: first usable version.** A tutor can publish courses with lessons, videos and files, enroll
+> A tutor can publish courses with lessons, videos and files, enroll
 > students, hold classes on a weekly timetable, take attendance, set assignments and timed exams,
 > collect fees, and send report cards and certificates to families. It connects to Zoom, Google Meet
 > and other systems. See the [roadmap](#roadmap).
@@ -49,7 +49,8 @@ docker compose run --rm migrate node dist/cli/main.js platform:invite --name "Yo
 
 ## Guides
 
-- [Hosting](docs/hosting.md): HTTPS, custom domains, more servers, backups and upgrades
+- [Hosting](docs/hosting.md): HTTPS, custom domains, sizes and more servers
+- [Backups, upgrades and recovery](docs/recovery.md): nightly backups, new versions and a lost server
 - [Platform administration](docs/platform.md): sign-up, organizations, plans and administrators
 - [Courses](docs/courses.md): lessons, files, students, parents and who may do what
 - [Classes](docs/classes.md): timetables, time zones, attendance, online meetings and announcements
@@ -62,7 +63,7 @@ docker compose run --rm migrate node dist/cli/main.js platform:invite --name "Yo
 - [Accounts and permissions](docs/accounts.md): signing in, roles and who can change whom
 - [Architecture](docs/architecture.md): tenant isolation and module rules
 - [Development](docs/development.md): run, test and change the code
-- [Contributing](CONTRIBUTING.md) and [security reports](SECURITY.md)
+- [Contributing](CONTRIBUTING.md) and [security](SECURITY.md)
 
 The API is described at `/api/docs` on a running server.
 
@@ -77,7 +78,7 @@ The API is described at `/api/docs` on a running server.
 7. **Payments and subscription plans: built**
 8. **Communication, certificates and reports: built**
 9. **Integrations and plugins: built**
-10. Release 1.0
+10. **Release 1.0: built**
 
 ## License
 

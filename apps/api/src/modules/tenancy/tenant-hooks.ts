@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ProblemException } from '../../http/problem.js';
+import { requestPath } from '../../http/request-path.js';
 import { runAsTenant, type QueryStats, type Tenant } from './tenant-context.js';
 import type { TenantResolver } from './tenant-resolver.js';
 
@@ -36,7 +37,7 @@ export function registerTenantHooks(
   app.decorateRequest('unavailable', null);
 
   app.addHook('onRequest', async (request: FastifyRequest) => {
-    const { url } = request;
+    const url = requestPath(request);
     if (isTenantFree(url)) return;
     const { host } = request.headers;
     const notFound = () => new ProblemException(404, 'not_found', 'Not found');

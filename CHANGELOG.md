@@ -1,0 +1,31 @@
+# Changelog
+
+Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
+[Semantic Versioning](https://semver.org): only a new first number can ask you to change something.
+
+## 1.0.0
+
+The first stable version.
+
+- Organizations with branches, people, 12 roles and permissions of their own
+- A platform site for sign-up, plans and administration of many organizations
+- Courses with lessons, videos, files and progress
+- Classes with a weekly timetable, time zones, attendance and online meetings
+- Assignments, question banks, quizzes and timed exams that survive a lost connection
+- Fees, invoices, coupons, bank slips, online payments through PayHere, and refunds
+- News by email, SMS and WhatsApp; report cards, certificates and analytics
+- Zoom, Google Meet, own web addresses, API keys, webhooks and plugins
+- English, Sinhala, Tamil and Arabic
+- Backups that can be tested, restore, and a database on its own server with a standby
+
+### Not finished
+
+- PayHere, Notify.lk, Twilio, WhatsApp, Zoom, Google Meet and the AI plugin were tested only with
+  imitations of these services, never with real accounts. Try yours before you depend on it.
+- Native speakers have not reviewed the Sinhala, Tamil and Arabic texts.
+- An organization can be closed, but not yet deleted or exported as a whole.
+- Uploads are not checked for viruses.
+
+### If you installed it before this version
+
+Run `./setup.sh` once. See [Upgrade](docs/recovery.md#upgrade).

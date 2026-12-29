@@ -1,6 +1,13 @@
 # Stage 1: one small server. See docs/hosting.md for HTTPS and larger setups.
 name: coderog-lms
 
+# The program needs no special rights, and writes only uploaded files.
+x-locked-down: &locked-down
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+
 services:
   db:
     image: postgres:18-alpine
@@ -9,7 +16,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run ./setup.sh first}
       OWNER_PASSWORD: ${OWNER_PASSWORD:?Run ./setup.sh first}
       APP_PASSWORD: ${APP_PASSWORD:?Run ./setup.sh first}
-      PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:?Run ./setup.sh first, and see Upgrades in docs/hosting.md}
+      PLATFORM_PASSWORD: ${PLATFORM_PASSWORD:?Run ./setup.sh first, and see Upgrade in docs/recovery.md}
     volumes:
       - db-data:/var/lib/postgresql
       - ./docker/postgres:/docker-entrypoint-initdb.d:ro
@@ -21,6 +28,7 @@ services:
 
   # Runs before every start: updates the database, then creates the organization in single mode.
   migrate:
+    <<: *locked-down
     image: coderog-lms
     build: .
     environment:
@@ -51,6 +59,7 @@ services:
       db: { condition: service_healthy, required: false }
 
   app:
+    <<: *locked-down
     image: coderog-lms
     restart: unless-stopped
     environment: &app-environment
@@ -61,7 +70,7 @@ services:
       TENANCY_MODE: ${TENANCY_MODE:-single}
       BASE_DOMAIN: ${BASE_DOMAIN:-localhost}
       PUBLIC_URL: *url
-      APP_KEY: ${APP_KEY:?Run ./setup.sh first, or see Upgrades in docs/hosting.md}
+      APP_KEY: ${APP_KEY:?Run ./setup.sh first, or see Upgrade in docs/recovery.md}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
@@ -84,6 +93,7 @@ services:
 
   # Sends email and does other slow work, so that pages stay fast.
   worker:
+    <<: *locked-down
     image: coderog-lms
     restart: unless-stopped
     command: [node, dist/worker.js]

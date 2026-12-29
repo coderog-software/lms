@@ -54,6 +54,19 @@ describe('finding the tenant', () => {
     expect(response.headers['content-type']).toContain('application/problem+json');
   });
 
+  it('treats an address with escaped letters like the plain one', async () => {
+    const { headers } = await get('nimali.lms.test', '/%61pi/v1/site');
+    expect(headers['cache-control']).toBe('no-store');
+    for (const [host, path, status] of [
+      ['suspended.lms.test', '/%61pi/v1/site', 403],
+      ['nobody.lms.test', '/%61pi/v1/site', 404],
+      ['lms.test', '/api/%761/site', 404],
+      ['nimali.lms.test', '/api/v1/%70latform/overview', 404],
+    ] as const) {
+      expect((await get(host, path)).statusCode).toBe(status);
+    }
+  });
+
   it('ignores a forwarded host from the client', async () => {
     const response = await get('nimali.lms.test', '/api/v1/site', {
       'x-forwarded-host': 'brightpath.lms.test',

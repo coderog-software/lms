@@ -11,6 +11,7 @@ import { AppModule } from './app.module.js';
 import type { Plugin } from '@coderog/plugin-sdk';
 import type { AppConfig } from './config/config.js';
 import { ProblemFilter } from './http/problem.js';
+import { requestPath } from './http/request-path.js';
 import { registerSameOriginCheck } from './http/same-origin.js';
 import { registerWeb } from './http/web.js';
 import { SiteService } from './modules/organization/index.js';
@@ -72,7 +73,7 @@ export async function createApp(
   fastify.addHook('onRequest', async (request, reply) => {
     reply.header('x-request-id', request.id);
     // Answers depend on who is signed in, so nothing in between may keep a copy.
-    if (request.url.startsWith('/api/')) reply.header('cache-control', 'no-store');
+    if (requestPath(request).startsWith('/api/')) reply.header('cache-control', 'no-store');
   });
   // Logos arrive as the file itself. Everything else is JSON.
   fastify.addContentTypeParser(
@@ -89,7 +90,7 @@ export async function createApp(
   registerSameOriginCheck(fastify);
   registerTenantHooks(fastify, app.get(TenantResolver), config.CELL_ID);
   fastify.addHook('onResponse', async (request, reply) => {
-    if (request.url.startsWith('/health/')) return;
+    if (requestPath(request).startsWith('/health/')) return;
     request.log.info(
       {
         method: request.method,

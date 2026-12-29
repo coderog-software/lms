@@ -64,3 +64,17 @@ jobs:
           cat apps/web/test-results/*/error-context.md || true
           docker compose logs app | grep -vE '"status":[23]' || true
           docker compose logs --tail 100
+
+  # Upgrade, backup, total loss, restore, and the end of a database during an exam.
+  recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        # The test also installs an old version.
+        with: { fetch-depth: 0 }
+      - run: shellcheck ./*.sh docker/*.sh docker/postgres/*.sh
+      - run: docker build -t lms-new .
+      - run: docker/test-recovery.sh c935284
+        env: { NEW_IMAGE: lms-new }
+      - run: docker tag lms-new coderog-lms && docker/test-failover.sh
