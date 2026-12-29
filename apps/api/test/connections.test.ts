@@ -1,9 +1,11 @@
 import net from 'node:net';
-import { sql } from 'drizzle-orm';
+import { ne, sql } from 'drizzle-orm';
 import type pg from 'pg';
 import { afterEach, expect, it } from 'vitest';
 import { createPool, isUnavailable, transaction } from '../src/database/connections.js';
-import { APP_URL, OWNER_URL, startApp } from './support.js';
+import { tenantSettings } from '../src/database/schema.js';
+import { statementName } from '../src/database/statements.js';
+import { APP_URL, OWNER_URL, startApp, tenantId } from './support.js';
 
 /** Stands between a pool and the database, and can go away like a machine that fails. */
 class Line {
@@ -127,4 +129,48 @@ it('says that it can be tried again', async () => {
     'database_unavailable',
   ]);
   await app.close();
+});
+
+it('keeps tenants apart when the database reuses a plan', async () => {
+  const pool = createPool({ connectionString: APP_URL, max: 1 });
+  const tenants = [await tenantId('nimali'), await tenantId('brightpath')];
+  const prepared = () =>
+    transaction(pool, async (tx) => {
+      const { rows } = await tx.execute(
+        sql`SELECT generic_plans::int plans FROM pg_prepared_statements WHERE statement LIKE ${'%from "tenant_settings"%'}`,
+      );
+      return rows as { plans: number }[];
+    });
+  for (let i = 0; i < 30; i++) {
+    const tenant = tenants[i % 2]!;
+    const found = await transaction(pool, async (tx) => {
+      await tx.execute(sql`SELECT set_config('app.tenant_id', ${tenant}, true)`);
+      return tx
+        .select({ tenant: tenantSettings.tenantId })
+        .from(tenantSettings)
+        .where(ne(tenantSettings.currency, ''));
+    });
+    expect(found.length).toBeGreaterThan(0);
+    expect(new Set(found.map((row) => row.tenant))).toEqual(new Set([tenant]));
+  }
+  // Without a tenant there is nothing, with the same plan too.
+  const nobody = await transaction(pool, (tx) =>
+    tx
+      .select({ tenant: tenantSettings.tenantId })
+      .from(tenantSettings)
+      .where(ne(tenantSettings.currency, '')),
+  );
+  expect(nobody).toEqual([]);
+  const [statement] = await prepared();
+  expect(statement!.plans).toBeGreaterThan(5);
+  await pool.end();
+});
+
+it('names only queries that come again, and not too many', () => {
+  const name = () => statementName('SELECT something that comes again');
+  expect([name(), name(), name(), name()]).toEqual(Array(4).fill(undefined));
+  expect(name()).toMatch(/^q[\w-]{20}$/);
+  expect(name()).toBe(name());
+  for (let i = 0; i < 500; i++) for (let k = 0; k < 6; k++) statementName(`SELECT ${i}`);
+  expect(statementName('SELECT 499')).toBeUndefined();
 });

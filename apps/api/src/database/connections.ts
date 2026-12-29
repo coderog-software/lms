@@ -1,6 +1,7 @@
 import { type DrizzleConfig } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
+import { statementName } from './statements.js';
 
 /** A pool that survives a database that stops, restarts or moves to another server. */
 export function createPool(options: pg.PoolConfig): pg.Pool {
@@ -33,13 +34,20 @@ export async function transaction<T>(
   const client = await pool.connect();
   let broken = false;
   try {
-    return await drizzle(client, options).transaction(work);
+    return await drizzle(withNames(client), options).transaction(work);
   } catch (error) {
     broken = isUnavailable(error);
     throw error;
   } finally {
     client.release(broken);
   }
+}
+
+/** The same connection, but queries with values go out as named statements. */
+function withNames(client: pg.PoolClient): pg.PoolClient {
+  const query = (config: pg.QueryConfig, values?: unknown[]) =>
+    client.query(values?.length ? { ...config, name: statementName(config.text) } : config, values);
+  return { query } as unknown as pg.PoolClient;
 }
 
 const NETWORK = new Set([
