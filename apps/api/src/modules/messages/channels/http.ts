@@ -1,3 +1,5 @@
+import { neverLeft } from '../../../http/outbound.js';
+
 /** Thrown when a message did not go out. `retry`: it certainly did not, and may work later. */
 export class NotSent extends Error {
   constructor(
@@ -7,15 +9,6 @@ export class NotSent extends Error {
     super(message.slice(0, 300));
   }
 }
-
-const NEVER_LEFT = new Set([
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'EAI_AGAIN',
-  'ENETUNREACH',
-  'EHOSTUNREACH',
-  'UND_ERR_CONNECT_TIMEOUT',
-]);
 
 /**
  * Calls a service that sends messages. Every message costs money and reaches a person, so after an
@@ -31,8 +24,7 @@ export async function post(
     response = await fetch(url, { method: 'POST', ...init, signal: AbortSignal.timeout(20_000) });
     text = await response.text();
   } catch (error) {
-    const code = (error as { cause?: { code?: string } }).cause?.code ?? '';
-    if (NEVER_LEFT.has(code)) throw new NotSent('The service cannot be reached', true);
+    if (neverLeft(error)) throw new NotSent('The service cannot be reached', true);
     throw new NotSent('The service did not answer, so the message may have arrived or not', false);
   }
   if (response.status === 429) throw new NotSent('The service is busy', true);

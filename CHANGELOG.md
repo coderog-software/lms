@@ -3,6 +3,15 @@
 Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
 [Semantic Versioning](https://semver.org): only a new first number can ask you to change something.
 
+## Unreleased
+
+- Families can save a card that pays the monthly fees by itself, through PayHere. See
+  [Automatic payment](docs/payments.md#automatic-payment).
+- The office can pay an online payment back through PayHere without leaving CodeROG.
+- Both need an API key from PayHere, and were tested only with an imitation of PayHere, never with a real
+  account. Try them in the sandbox first.
+- Fixed: PayHere settings could not be saved without typing the merchant secret again.
+
 ## 1.1.0
 
 - Owners can download all data of their organization in one ZIP file. See

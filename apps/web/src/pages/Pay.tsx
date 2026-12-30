@@ -10,12 +10,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, ApiError } from '../api';
-import { CountrySelect } from '../components/choices';
 import { AmountField, readAmount, today, useMoney } from '../components/money';
+import { PayerForm } from '../components/PayerForm';
 import { Card, Field, Form, LoadState, Page, Select } from '../components/ui';
 import { useAction, useLoad } from '../hooks';
-import { countries } from '../intl';
-import { useMember } from '../session';
 import { uploadFile } from '../upload';
 
 /** Chooses how to pay these invoices. */
@@ -111,59 +109,10 @@ function Online({
   due: number;
   services: PaymentOptions['online'];
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const money = useMoney();
-  const member = useMember();
-  const words = (member?.user.displayName ?? '').split(' ');
-  const [payer, setPayer] = useState({
-    firstName: words[0] ?? '',
-    lastName: words.slice(1).join(' '),
-    email: member?.user.email ?? '',
-    phone: '',
-    address: '',
-    city: '',
-  });
-  const [country, setCountry] = useState('');
   const [gateway, setGateway] = useState(services[0]!.gateway);
   const service = services.find((one) => one.gateway === gateway) ?? services[0]!;
-  const { run, ...state } = useAction(async () => {
-    const { url, fields } = await api<Checkout>('POST', '/learning/payments/checkout', {
-      gateway: service.gateway,
-      invoiceIds: invoices.map(({ id }) => id),
-      payer: { ...payer, country: new Map(countries('en')).get(country) },
-    });
-    if (!fields) {
-      location.assign(url);
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-      return;
-    }
-    // This payment page takes a form, not a link.
-    const form = document.createElement('form');
-    form.method = 'POST';
-    form.action = url;
-    for (const [name, value] of Object.entries(fields)) {
-      const input = document.createElement('input');
-      input.type = 'hidden';
-      input.name = name;
-      input.value = value;
-      form.append(input);
-    }
-    document.body.append(form);
-    form.submit();
-    // The browser is leaving. The button stays off until it has.
-    await new Promise((resolve) => setTimeout(resolve, 5000));
-  });
-  const field = (key: keyof typeof payer, autoComplete: string, type = 'text') => (
-    <Field
-      label={t(`payer.${key}`)}
-      type={type}
-      autoComplete={autoComplete}
-      value={payer[key]}
-      onChange={(event) => setPayer({ ...payer, [key]: event.target.value })}
-      required
-      maxLength={key === 'phone' ? 30 : key === 'email' || key === 'address' ? 200 : 100}
-    />
-  );
   return (
     <Card title={t('payOnline')}>
       <p className="text-slate-700">{t('payOnlineHint', { name: service.name })}</p>
@@ -180,26 +129,17 @@ function Online({
           ))}
         </Select>
       )}
-      {service.sandbox && (
-        <p className="mt-3 rounded border border-amber-400 bg-amber-50 p-3">{t('sandboxHint')}</p>
-      )}
-      <Form
-        onSubmit={() => void run()}
+      <PayerForm
+        sandbox={service.sandbox}
         submit={t('payAmount', { amount: money(due, invoices[0]!.currency) })}
-        {...state}
-      >
-        <div className="grid gap-x-4 sm:grid-cols-2">
-          {field('firstName', 'given-name')}
-          {field('lastName', 'family-name')}
-          {field('email', 'email', 'email')}
-          {field('phone', 'tel', 'tel')}
-          {field('address', 'street-address')}
-          {field('city', 'address-level2')}
-        </div>
-        <div lang={i18n.language}>
-          <CountrySelect value={country} onChange={setCountry} />
-        </div>
-      </Form>
+        open={(payer) =>
+          api<Checkout>('POST', '/learning/payments/checkout', {
+            gateway: service.gateway,
+            invoiceIds: invoices.map(({ id }) => id),
+            payer,
+          })
+        }
+      />
     </Card>
   );
 }

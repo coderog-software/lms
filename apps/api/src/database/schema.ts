@@ -469,6 +469,44 @@ export const gatewayAccounts = pgTable('gateway_accounts', {
   enabled: boolean('enabled').notNull(),
   settings: jsonb<Record<string, unknown>>('settings').notNull(),
   secret: bytea('secret'),
+  apiSecret: bytea('api_secret'),
+  problem: text('problem').notNull().default(''),
+});
+
+export const paymentCards = pgTable('payment_cards', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  ownerId: uuid('owner_id'),
+  gateway: text('gateway').notNull(),
+  account: text('account').notNull(),
+  token: bytea('token'),
+  brand: text('brand').notNull().default(''),
+  last4: text('last4').notNull().default(''),
+  status: text('status', { enum: ['pending', 'active', 'ended'] })
+    .notNull()
+    .default('pending'),
+  endedReason: text('ended_reason', {
+    enum: ['removed', 'replaced', 'declined', 'failed', 'account_changed', 'not_related'],
+  }),
+  coversFrom: instant('covers_from'),
+  failures: smallint('failures').notNull().default(0),
+  nextTryAt: instant('next_try_at'),
+  createdAt: instant('created_at').notNull().defaultNow(),
+});
+
+export const gatewayRefunds = pgTable('gateway_refunds', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  paymentId: uuid('payment_id').notNull(),
+  amount: money('amount').notNull(),
+  reason: text('reason').notNull(),
+  owesAgain: boolean('owes_again').notNull(),
+  status: text('status', { enum: ['open', 'done', 'refused'] })
+    .notNull()
+    .default('open'),
+  gatewayRef: text('gateway_ref').notNull().default(''),
+  createdAt: instant('created_at').notNull().defaultNow(),
 });
 
 export const fees = pgTable('fees', {
@@ -540,6 +578,7 @@ export const invoices = pgTable('invoices', {
   note: text('note').notNull().default(''),
   couponId: uuid('coupon_id'),
   reminded: smallint('reminded').notNull().default(0),
+  createdAt: instant('created_at').notNull().defaultNow(),
 });
 
 export const invoiceLines = pgTable('invoice_lines', {
@@ -572,6 +611,7 @@ export const payments = pgTable('payments', {
   reference: text('reference').notNull().default(''),
   note: text('note').notNull().default(''),
   createdBy: uuid('created_by'),
+  cardId: uuid('card_id'),
   createdAt: instant('created_at').notNull().defaultNow(),
 });
 

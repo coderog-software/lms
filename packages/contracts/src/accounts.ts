@@ -287,6 +287,8 @@ export const AUDIT_ACTIONS = [
   'payment.rejected',
   'payment.refunded',
   'payment.allocated',
+  'card.added',
+  'card.removed',
   'finance.settings_updated',
   'finance.gateway_updated',
   'messages.settings_updated',

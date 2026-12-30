@@ -39,6 +39,8 @@ export const EXPORTED: Record<string, readonly string[]> = {
   payment_allocations: [],
   refunds: [],
   gateway_messages: [],
+  gateway_refunds: [],
+  payment_cards: ['token'],
   message_rules: [],
   message_templates: [],
   messages: [],

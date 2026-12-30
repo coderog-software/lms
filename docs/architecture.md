@@ -120,8 +120,13 @@ as a lesson or a student's work, registers that rule with the `files` module.
   number of the payment service counts once.
 - Money that no longer fits, such as for an invoice that was paid in the meantime, is kept as unused
   money of the student. It is never dropped.
+- PayHere can't recognize a repeated request. So a charge of a saved card, or a refund, is stored before
+  the request goes out. If the answer is lost, it stays open and blocks another one: the worker asks
+  PayHere about a charge, and a person decides about a refund. Unique keys in the database allow one open
+  charge for each card and one open refund for each payment.
+- The token of a saved card is encrypted with `APP_KEY` and forgotten when the card is not used any more.
 - Another payment service is a [plugin](plugins.md#payments): it opens its payment page and reads its
-  messages. The rules above are the same for all of them.
+  messages. The rules above are the same for all of them. Saved cards and refunds work with PayHere only.
 
 ## Messages
 

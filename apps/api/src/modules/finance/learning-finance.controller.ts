@@ -1,6 +1,18 @@
-import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  cardPageSchema,
+  cardQuerySchema,
+  cardStateSchema,
   checkoutInputSchema,
   checkoutSchema,
   couponCodeSchema,
@@ -9,10 +21,14 @@ import {
   invoiceDetailSchema,
   invoiceListQuerySchema,
   invoiceListSchema,
+  newCardSchema,
   newFileSchema,
   newSlipSchema,
   paymentDetailSchema,
   paymentOptionsSchema,
+  type CardPage,
+  type CardQuery,
+  type CardState,
   type Checkout,
   type CheckoutInput,
   type CouponCode,
@@ -21,6 +37,7 @@ import {
   type InvoiceDetail,
   type InvoiceList,
   type InvoiceListQuery,
+  type NewCard,
   type NewFile,
   type PaymentDetail,
   type PaymentOptions,
@@ -31,6 +48,7 @@ import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { FileService } from '../files/index.js';
+import { Cards } from './cards.service.js';
 import { FeesService } from './fees.service.js';
 import { InvoicesService } from './invoices.service.js';
 import { OnlinePayments } from './online.service.js';
@@ -44,6 +62,7 @@ export class LearningFinanceController {
   constructor(
     @Inject(InvoicesService) private readonly invoices: InvoicesService,
     @Inject(PaymentsService) private readonly payments: PaymentsService,
+    @Inject(Cards) private readonly cards: Cards,
     @Inject(OnlinePayments) private readonly online: OnlinePayments,
     @Inject(FeesService) private readonly fees: FeesService,
     @Inject(FileService) private readonly files: FileService,
@@ -112,6 +131,43 @@ export class LearningFinanceController {
     @Client() client: ClientInfo,
   ): Promise<Checkout> {
     return this.online.checkout(auth, input, client);
+  }
+
+  @Get('cards')
+  @ApiOperation({ summary: 'The card that pays my monthly fees, or those of my child' })
+  @ApiInput(cardQuerySchema, 'query')
+  @ApiResult(cardStateSchema)
+  @ApiProblems(400, 401, 404)
+  card(
+    @CurrentAuth() auth: Auth,
+    @ValidQuery(cardQuerySchema) { studentId }: CardQuery,
+  ): Promise<CardState> {
+    return this.cards.mine(auth, studentId);
+  }
+
+  @Post('cards')
+  @ApiOperation({ summary: 'Begin to save a card. Send the returned form to the payment service' })
+  @ApiInput(newCardSchema)
+  @ApiResult(cardPageSchema, 201)
+  @ApiProblems(400, 401, 404, 409, 429)
+  addCard(
+    @CurrentAuth() auth: Auth,
+    @ValidBody(newCardSchema) input: NewCard,
+    @Client() client: ClientInfo,
+  ): Promise<CardPage> {
+    return this.cards.start(auth, input, client);
+  }
+
+  @Delete('cards/:id')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Stop charging this card' })
+  @ApiProblems(401, 404)
+  async removeCard(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Client() client: ClientInfo,
+  ): Promise<void> {
+    await this.cards.removeMine(auth, id, client);
   }
 
   @Post('payments/slips')

@@ -1,8 +1,19 @@
-import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
+import {
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Inject,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+} from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   allocationSchema,
   financeSettingsSchema,
+  gatewayCheckSchema,
   newPaymentSchema,
   newRefundSchema,
   payhereInputSchema,
@@ -11,9 +22,11 @@ import {
   paymentListQuerySchema,
   paymentListSchema,
   reasonSchema,
+  refundDecisionSchema,
   slipApprovalSchema,
   type Allocation,
   type FinanceSettings,
+  type GatewayCheck,
   type NewRefund,
   type PayhereInput,
   type PayhereSettings,
@@ -21,6 +34,7 @@ import {
   type PaymentList,
   type PaymentListQuery,
   type Reason,
+  type RefundDecision,
   type SlipApproval,
 } from '@coderog/contracts';
 import type { z } from 'zod';
@@ -28,6 +42,7 @@ import { Client, type ClientInfo } from '../../http/client-info.js';
 import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, RequirePermission } from '../access/index.js';
+import { Cards } from './cards.service.js';
 import { PaymentsService } from './payments.service.js';
 import { FinanceSettingsService } from './settings.service.js';
 
@@ -36,6 +51,7 @@ import { FinanceSettingsService } from './settings.service.js';
 export class PaymentsController {
   constructor(
     @Inject(PaymentsService) private readonly payments: PaymentsService,
+    @Inject(Cards) private readonly cards: Cards,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
   ) {}
 
@@ -109,7 +125,9 @@ export class PaymentsController {
 
   @Post('payments/:id/refunds')
   @RequirePermission('finance.manage')
-  @ApiOperation({ summary: 'Write down money that went back to the payer' })
+  @ApiOperation({
+    summary: 'Pay money back through the payment service, or write down that it went back',
+  })
   @ApiInput(newRefundSchema)
   @ApiResult(paymentDetailSchema, 201)
   @ApiProblems(400, 401, 403, 404, 409, 422)
@@ -120,6 +138,35 @@ export class PaymentsController {
     @Client() client: ClientInfo,
   ): Promise<PaymentDetail> {
     return this.payments.refund(auth, id, input, client);
+  }
+
+  @Post('payments/:id/refund-decision')
+  @RequirePermission('finance.manage')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Say whether the payment service made a refund whose answer was lost' })
+  @ApiInput(refundDecisionSchema)
+  @ApiResult(paymentDetailSchema)
+  @ApiProblems(400, 401, 403, 404, 409)
+  decideRefund(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(refundDecisionSchema) input: RefundDecision,
+    @Client() client: ClientInfo,
+  ): Promise<PaymentDetail> {
+    return this.payments.decideRefund(auth, id, input, client);
+  }
+
+  @Delete('finance/students/:id/card')
+  @RequirePermission('finance.manage')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Stop charging the saved card of a student' })
+  @ApiProblems(401, 403, 404)
+  async removeCard(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Client() client: ClientInfo,
+  ): Promise<void> {
+    await this.cards.removeOf(auth, id, client);
   }
 
   @Post('payments/:id/allocations')
@@ -167,6 +214,16 @@ export class PaymentsController {
   @ApiProblems(401, 403)
   payhere(@Client() client: ClientInfo): Promise<PayhereSettings> {
     return this.settings.payhere(client);
+  }
+
+  @Post('finance/gateways/payhere/check')
+  @RequirePermission('finance.settings', { apiKeys: false })
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Try the API key of the PayHere account' })
+  @ApiResult(gatewayCheckSchema)
+  @ApiProblems(401, 403, 422)
+  checkPayhere(): Promise<GatewayCheck> {
+    return this.settings.checkPayhere();
   }
 
   @Put('finance/gateways/payhere')

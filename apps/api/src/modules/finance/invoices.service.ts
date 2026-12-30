@@ -35,6 +35,7 @@ import { countAttempts } from '../identity/index.js';
 import { Messages } from '../messages/index.js';
 import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
+import { Cards } from './cards.service.js';
 import { canUseCoupon, DiscountsService } from './discounts.service.js';
 import { FeesService } from './fees.service.js';
 import {
@@ -61,6 +62,7 @@ export class InvoicesService {
     @Inject(DiscountsService) private readonly discounts: DiscountsService,
     @Inject(FeesService) private readonly fees: FeesService,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
+    @Inject(Cards) private readonly cards: Cards,
     @Inject(Messages) private readonly messages: Messages,
     @Inject(PlanReader) private readonly plans: PlanReader,
     @Inject(AuditService) private readonly audit: AuditService,
@@ -115,6 +117,7 @@ export class InvoicesService {
         overdueInvoices: open.reduce((sum, { count }) => sum + count, 0),
         slipsToCheck: slips!.total,
         creditPayments: credit!.total,
+        gatewayProblem: await this.settings.hasProblem(tx),
       };
     });
   }
@@ -179,6 +182,7 @@ export class InvoicesService {
           : null,
         due: toSums(open),
         credit: toSums(credit),
+        card: await this.cards.of(tx, id),
       };
     });
   }

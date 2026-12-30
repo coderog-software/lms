@@ -1,4 +1,4 @@
-import type { StudentAccount } from '@coderog/contracts';
+import type { SavedCard, StudentAccount } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
@@ -12,6 +12,7 @@ import {
   useDay,
   usePercent,
 } from '../../components/money';
+import { CardFacts } from '../../components/SavedCard';
 import { PaymentList } from '../../components/PaymentList';
 import {
   buttonStyle,
@@ -62,8 +63,49 @@ export default function Student() {
       <InvoiceList query={`studentId=${id}`} withStudent={false} />
       <h2 className="mt-8 text-lg font-semibold">{t('payments')}</h2>
       <PaymentList query={`studentId=${id}&show=all`} withStudent={false} />
+      {data.card?.status === 'active' && (
+        <OfficeCard
+          account={data}
+          card={data.card}
+          canManage={can('finance.manage')}
+          onChange={reload}
+        />
+      )}
       <Scholarship account={data} canManage={can('finance.manage')} onChange={reload} />
     </Page>
+  );
+}
+
+function OfficeCard({
+  account,
+  card,
+  canManage,
+  onChange,
+}: {
+  account: StudentAccount;
+  card: SavedCard;
+  canManage: boolean;
+  onChange: () => void;
+}) {
+  const { t } = useTranslation();
+  const remove = useAction(async () => {
+    await api('DELETE', `/finance/students/${account.id}/card`);
+    onChange();
+  });
+  return (
+    <Card title={t('autopay')}>
+      <CardFacts card={card} />
+      {canManage && (
+        <div className="mt-4">
+          <ConfirmButton
+            label={t('removeCard')}
+            busy={remove.busy}
+            onConfirm={() => void remove.run()}
+          />
+          <ErrorMessage error={remove.error} />
+        </div>
+      )}
+    </Card>
   );
 }
 

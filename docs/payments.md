@@ -33,6 +33,7 @@ An unpaid invoice doesn't close any lessons.
 | In the office               | You open the invoice and choose **Record a payment**                                             |
 | Bank transfer               | The student sends a photo or PDF of the slip. It counts once you confirm the amount that arrived |
 | Online, by card or bank app | The student pays on PayHere's page, and the invoice is paid within seconds                       |
+| Automatically, by card      | Monthly fees are taken from a saved card. See [Automatic payment](#automatic-payment)            |
 
 One payment can cover several invoices, and an invoice can be paid in parts. Money that no invoice
 needs, for example when someone paid twice, waits under **Payments**, **Money not used yet**. Use it for
@@ -54,6 +55,40 @@ PayHere reports each payment to your server, so the server needs an address on t
 On `localhost` the payment page opens, but the report never arrives. Close the test mode before you go
 live, because test payments mark invoices as paid.
 
+## Automatic payment
+
+Students and parents can save a Visa or MasterCard under **Fees**. From then on, their monthly fees are
+paid by themselves. PayHere keeps the number of the card; CodeROG gets a token that only your PayHere
+account can use, and the last four digits.
+
+To offer it, PayHere needs an API key from you:
+
+1. In PayHere, open **Settings**, **API Keys**. Add a key for the domain of your site and allow **Automated
+   Charging API**. Copy the App ID and App Secret.
+2. For real payments, PayHere also has to allow the address of your server. Write to their support with
+   its IP address. The sandbox doesn't need this.
+3. In **Finance**, **Settings**, enter both and save. Then choose **Test the API key**.
+
+What happens then:
+
+- **When:** on the day of a new invoice, between 9:00 and 18:00 in your time zone. For most fees that is
+  the first morning of the month.
+- **What:** only monthly fees, and only invoices that are made after the card was saved. Discounts and
+  scholarships count. Everything else is still paid by hand.
+- **A refused card** is tried again after 2 days, and once more 3 days later. The family gets a message
+  each time. After the third refusal automatic payment ends, and the invoice stays open.
+- **If someone is already paying** the invoice, by bank slip or on PayHere's page, the card is left alone.
+- **To stop**, a student or parent chooses **Stop automatic payment** under **Fees**. The office can do it on
+  the student's page under **Finance**. It also ends when the parent who saved the card is no longer
+  connected to the student.
+
+If PayHere refuses your account and not the card, **Finance** shows a warning, and CodeROG tries again
+the next day. When you change the merchant ID or leave the test mode, families have to save their cards
+again.
+
+If PayHere doesn't answer a charge, CodeROG asks within the next hours whether it was made. Until that is
+clear, it never charges the same invoice again.
+
 ## Reminders and bookkeeping
 
 Students and parents get a message for each new invoice, before and after its last day, and when a payment
@@ -62,8 +97,15 @@ period of up to a year.
 
 ## Refunds and mistakes
 
-- **Refund:** give the money back first, in cash, from your bank or on PayHere's site. Then open the
-  payment and choose **Record a refund**. Tick the box if the student still has to pay the invoice.
+- **Refund through PayHere:** with the API key from [Automatic payment](#automatic-payment), open an online
+  payment and choose **Pay back now**. It can take 5 to 10 days to reach the card. PayHere's guides
+  disagree on whether a part of a payment can be paid back, so it may refuse that. Payments from wallets
+  such as eZ Cash can't be paid back this way.
+- **Any other refund:** give the money back first, in cash, from your bank or on PayHere's site. Then open
+  the payment and choose **Record a refund**.
+- In both cases, tick the box if the student still has to pay the invoice.
+- **A refund is not clear:** PayHere didn't answer. Look at the payment on PayHere's site, then say on the
+  payment's page whether it was paid back. Until then no other refund of it is possible.
 - **A wrong invoice:** choose **Cancel this invoice**. It keeps its number and stays in the list.
 - **A card payment that the bank takes back** is recorded by itself, and the invoice is open again.
 
@@ -81,7 +123,3 @@ Invoices and payments are never deleted, and invoice and receipt numbers have no
 | Everyone else        | No       | No                                | No                         |
 
 A role that is limited to a branch reaches the money of that branch only.
-
-## Not here yet
-
-PayHere doesn't charge a card again each month by itself: students pay each invoice.

@@ -80,6 +80,18 @@ export function mayCall(url: URL, allowPrivate: boolean): boolean {
   return isIP(host) ? isPublicAddress(host) : host.includes('.');
 }
 
+const NEVER_LEFT = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+/** Whether a failed `fetch` certainly did not reach the other side. */
+export const neverLeft = (error: unknown): boolean =>
+  NEVER_LEFT.has((error as { cause?: { code?: string } }).cause?.code ?? '');
+
 const MAX_ANSWER_BYTES = 64 * 1024;
 
 /**
