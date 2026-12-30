@@ -29,6 +29,10 @@ export class OrganizationReader {
   readonly staffTwoFactorRequired = sql<boolean>`(SELECT ${tenantSettings.staffTwoFactorRequired}
     FROM ${tenantSettings})`;
 
+  /** The date in the organization, for use inside another query. */
+  readonly today = sql<string>`(SELECT (now() AT TIME ZONE ${tenantSettings.timeZone})::date
+    FROM ${tenantSettings})`;
+
   async security(tx: TenantTransaction): Promise<{ staffTwoFactorRequired: boolean }> {
     const [row] = await tx
       .select({ staffTwoFactorRequired: tenantSettings.staffTwoFactorRequired })

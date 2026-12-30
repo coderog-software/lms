@@ -6,6 +6,7 @@ import { MessagesModule } from '../messages/index.js';
 import { OrganizationModule } from '../organization/index.js';
 import { Billing } from './billing.service.js';
 import { FinanceMessages } from './finance-messages.js';
+import { ExtensionsService } from './extensions.service.js';
 import { DiscountsService } from './discounts.service.js';
 import { FinanceExports, FinanceExportsController } from './exports.controller.js';
 import { FeesController } from './fees.controller.js';
@@ -35,6 +36,7 @@ import { FinanceSettingsService } from './settings.service.js';
   providers: [
     Billing,
     DiscountsService,
+    ExtensionsService,
     FeesService,
     FinanceAccess,
     FinanceExports,

@@ -1,16 +1,20 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
 import { isStaff, type Permission } from '@coderog/contracts';
-import { and, eq, inArray, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
 import {
   courses,
   courseTeachers,
   enrollments,
+  fees,
+  invoices,
   lessons,
+  paymentExtensions,
   roleAssignments,
   users,
 } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
+import { OrganizationReader } from '../organization/index.js';
 import type { TenantTransaction } from '../tenancy/index.js';
 
 export type CourseRow = typeof courses.$inferSelect;
@@ -28,6 +32,8 @@ export const courseNotFound = () =>
   new ProblemException(404, 'course_not_found', 'This course does not exist');
 export const lessonNotFound = () =>
   new ProblemException(404, 'lesson_not_found', 'This lesson does not exist');
+const feesUnpaid = () =>
+  new ProblemException(403, 'fees_unpaid', 'The lessons are closed until the fees are paid');
 export const forbidden = () =>
   new ProblemException(403, 'forbidden', 'You do not have permission to do this');
 
@@ -43,6 +49,8 @@ export function reaches(auth: Auth, permission: Permission, orgUnitId: string | 
  */
 @Injectable()
 export class CourseAccess {
+  constructor(@Inject(OrganizationReader) private readonly organization: OrganizationReader) {}
+
   /** A course for the people who run it. Anyone else is told that it does not exist. */
   async forStaff(
     tx: TenantTransaction,
@@ -108,7 +116,7 @@ export class CourseAccess {
     return { course, enrolled: false };
   }
 
-  /** A lesson as a student sees it. */
+  /** A lesson as a student sees it. Closed while the student owes a fee that locks the course. */
   async lessonForLearning(
     tx: TenantTransaction,
     auth: Auth,
@@ -118,7 +126,38 @@ export class CourseAccess {
     if (!lesson) throw lessonNotFound();
     const { enrolled } = await this.forLearning(tx, auth, lesson.courseId);
     if (enrolled && !lesson.published) throw lessonNotFound();
+    if (enrolled) {
+      const locks = await this.lessonLocks(tx, [auth.userId], lesson.courseId);
+      if (locks.length > 0) throw feesUnpaid();
+    }
     return { lesson, enrolled };
+  }
+
+  /** Unpaid invoices that close the lessons of a course for these students, the oldest first. */
+  lessonLocks(
+    tx: TenantTransaction,
+    studentIds: string[],
+    courseId?: string,
+  ): Promise<{ invoiceId: string; studentId: string; courseId: string }[]> {
+    return tx
+      .select({ invoiceId: invoices.id, studentId: invoices.studentId, courseId: fees.courseId })
+      .from(invoices)
+      .innerJoin(fees, eq(fees.id, invoices.feeId))
+      .where(
+        and(
+          inArray(invoices.studentId, studentIds),
+          eq(invoices.state, 'open'),
+          courseId ? eq(fees.courseId, courseId) : undefined,
+          or(
+            eq(fees.lessonLock, 'unpaid'),
+            and(eq(fees.lessonLock, 'overdue'), lt(invoices.dueOn, this.organization.today)),
+          ),
+          sql`NOT EXISTS (SELECT 1 FROM ${paymentExtensions}
+            WHERE ${paymentExtensions.studentId} = ${invoices.studentId}
+              AND ${paymentExtensions.endsOn} >= ${this.organization.today})`,
+        ),
+      )
+      .orderBy(asc(invoices.dueOn), asc(invoices.number));
   }
 
   /** People within reach of a permission, through a role in one of its places. */

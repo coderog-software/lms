@@ -200,6 +200,110 @@ test('a fee is paid with a coupon, a bank slip, online and in the office', async
   await expect(owner.getByRole('region', { name: 'Invoice' })).toContainText('Paid');
 });
 
+/** Prepares something through the API, as the person who is signed in on this page. */
+const send = <T>(page: Page, method: string, path: string, body?: object) =>
+  page.evaluate(
+    async ([method, path, body]) => {
+      const response = await fetch(`/api/v1${path}`, {
+        method,
+        ...(body && {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      });
+      if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+      const text = await response.text();
+      return (text ? JSON.parse(text) : null) as T;
+    },
+    [method, path, body] as const,
+  );
+
+test('lessons stay closed until the fee is paid, or until the office gives more time', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await person(browser, 'owner');
+  // A course of its own, so that no other test finds its lessons closed.
+  const name = unique('Paid course');
+  const { id } = await send<{ id: string }>(owner, 'POST', '/courses', { title: name });
+  const { modules } = await send<{ modules: { id: string }[] }>(
+    owner,
+    'POST',
+    `/courses/${id}/modules`,
+    { title: 'Part 1' },
+  );
+  const lesson = await send<{ id: string }>(owner, 'POST', `/courses/${id}/lessons`, {
+    moduleId: modules[0]!.id,
+    title: 'Triangles',
+  });
+  await send(owner, 'PATCH', `/lessons/${lesson.id}`, { body: 'Three sides', published: true });
+  await send(owner, 'PATCH', `/courses/${id}`, { status: 'published' });
+  const { items } = await send<{ items: { id: string; displayName: string }[] }>(
+    owner,
+    'GET',
+    `/courses/${id}/candidates?kind=student&search=Tharushi`,
+  );
+  await send(owner, 'POST', `/courses/${id}/students`, { userIds: [items[0]!.id] });
+
+  await owner.goto(`${TUTOR}/finance/fees/new`);
+  await owner.getByLabel('Title').fill(name);
+  await owner.getByRole('button', { name: 'Search' }).click();
+  await owner.getByRole('button', { name }).click();
+  await owner.getByLabel('Name', { exact: true }).fill(name);
+  await owner.getByLabel('How often').selectOption({ label: 'Once' });
+  await owner.getByLabel('Amount (LKR)').fill('500');
+  await owner.getByLabel('Lessons').selectOption({ label: 'Closed until this fee is paid' });
+  await check(owner);
+  await owner.getByRole('button', { name: 'Add a fee' }).click();
+  await expect(owner.getByRole('listitem').filter({ hasText: name })).toContainText(
+    'Lessons: Closed until this fee is paid',
+  );
+
+  const student = await person(browser, 'student');
+  const notice = student.getByRole('region', { name: 'Lessons closed until the fees are paid' });
+  await expect(async () => {
+    await student.goto(`${TUTOR}/learn/${id}`);
+    await expect(notice).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  const main = student.getByRole('main');
+  await expect(main).toContainText('Triangles');
+  await expect(main.getByRole('link', { name: 'Triangles' })).toHaveCount(0);
+  await check(student);
+  await student.goto(`${TUTOR}/learn/lessons/${lesson.id}`);
+  await expect(student.getByRole('alert')).toContainText('closed until the fees are paid');
+  await expect(main.getByRole('link', { name: 'Pay fees' })).toBeVisible();
+  await check(student);
+
+  // More time opens them, and without it they are closed again.
+  await owner.goto(`${TUTOR}/finance/students/${items[0]!.id}`);
+  const more = owner.getByRole('region', { name: 'More time to pay' });
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  await more.getByLabel('Last day').fill(day);
+  await more.getByLabel('Reason').fill('Pays on Friday');
+  await more.getByRole('button', { name: 'Save' }).click();
+  await expect(more).toContainText('Until');
+  await check(owner);
+  await student.reload();
+  await expect(main).toContainText('Three sides');
+  await more.getByRole('button', { name: 'End the extra time' }).click();
+  await more.getByRole('group').getByRole('button', { name: 'End the extra time' }).click();
+  await expect(more).not.toContainText('Until');
+
+  await student.goto(`${TUTOR}/learn/${id}`);
+  await notice.getByRole('link', { name: 'Pay' }).click();
+  await expect(title(student)).toHaveText('Pay fees');
+  await expect(main).toContainText(name);
+  const invoiceId = new URL(student.url()).searchParams.get('invoices')!;
+  await owner.goto(`${TUTOR}/finance/invoices/${invoiceId}`);
+  const cash = owner.getByRole('region', { name: 'Record a payment' });
+  await cash.getByRole('button', { name: 'Record a payment' }).click();
+  await expect(cash).toHaveCount(0);
+  await student.goto(`${TUTOR}/learn/${id}`);
+  await main.getByRole('link', { name: 'Triangles' }).click();
+  await expect(main).toContainText('Three sides');
+  await expect(notice).toHaveCount(0);
+});
+
 test('the office writes an invoice and cancels it', async ({ page }) => {
   await signIn(page, NETWORK, 'accountant');
   await page.getByRole('link', { name: 'Finance', exact: true }).click();

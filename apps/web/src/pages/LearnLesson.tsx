@@ -16,6 +16,13 @@ export default function LearnLesson() {
     return (
       <Page key="loading" title={t('courses')}>
         <LoadState error={error} reload={reload} />
+        {error?.code === 'fees_unpaid' && (
+          <p className="mt-4">
+            <Link to="/fees" className={buttonStyle('main')}>
+              {t('payFees')}
+            </Link>
+          </p>
+        )}
       </Page>
     );
   }

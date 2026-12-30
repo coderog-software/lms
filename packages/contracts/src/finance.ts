@@ -65,6 +65,12 @@ export type PayhereSettings = z.infer<typeof payhereSettingsSchema>;
 // --- Fees ---------------------------------------------------------------------------
 
 export const feeScheduleSchema = z.enum(['once', 'monthly']);
+/**
+ * When an open invoice of this fee closes the lessons of the course for the student: never, from the
+ * start until it is paid, or once its last day to pay has passed.
+ */
+export const lessonLockSchema = z.enum(['never', 'unpaid', 'overdue']);
+export type LessonLock = z.infer<typeof lessonLockSchema>;
 
 /** Courses, classes and places for which I may set fees. */
 export const billableQuerySchema = z.object({ search: z.string().trim().max(100).default('') });
@@ -102,10 +108,16 @@ export const newFeeSchema = z.object({
   /** The first month of a monthly fee. Its day does not matter. */
   startsOn: daySchema,
   endsOn: feeFields.endsOn.default(null),
+  lessonLock: lessonLockSchema.default('never'),
 });
 export type NewFee = z.input<typeof newFeeSchema>;
-/** A new amount counts for invoices that are made from now on. */
-export const feeUpdateSchema = z.object({ ...feeFields, active: z.boolean() }).partial();
+/**
+ * A new amount counts for invoices that are made from now on. `lessonLock` counts at once, also for
+ * invoices that were sent.
+ */
+export const feeUpdateSchema = z
+  .object({ ...feeFields, active: z.boolean(), lessonLock: lessonLockSchema })
+  .partial();
 export type FeeUpdate = z.infer<typeof feeUpdateSchema>;
 
 export const feeSchema = z.object({
@@ -123,6 +135,7 @@ export const feeSchema = z.object({
   startsOn: daySchema,
   endsOn: daySchema.nullable(),
   active: z.boolean(),
+  lessonLock: lessonLockSchema,
 });
 export type Fee = z.infer<typeof feeSchema>;
 export const feeListQuerySchema = z.object({ courseId: z.uuid().optional(), ...pageQuery });
@@ -198,6 +211,13 @@ export const scholarshipInputSchema = z.object({
 });
 export type ScholarshipInput = z.infer<typeof scholarshipInputSchema>;
 
+/** More time to pay: the lessons of one student stay open until this day, whatever is unpaid. */
+export const paymentExtensionSchema = z.object({
+  endsOn: daySchema,
+  reason: z.string().trim().max(200).default(''),
+});
+export type PaymentExtension = z.infer<typeof paymentExtensionSchema>;
+
 // --- Students ---------------------------------------------------------------------------
 
 export const billedStudentListSchema = z.object({
@@ -215,6 +235,8 @@ export const studentAccountSchema = z.object({
   /** Suggested for a new invoice. */
   currency: z.string(),
   scholarship: scholarshipInputSchema.nullable(),
+  /** Null when there is none, or when it has ended. */
+  extension: paymentExtensionSchema.nullable(),
   due: sumsSchema,
   /** Received, but not used for an invoice. */
   credit: sumsSchema,

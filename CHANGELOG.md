@@ -3,6 +3,12 @@
 Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
 [Semantic Versioning](https://semver.org): only a new first number can ask you to change something.
 
+## Unreleased
+
+- A fee can close the lessons of its course until it is paid, or once the payment is late. You can give
+  single students more time. It is off until you choose it for a fee. See
+  [Close lessons until a fee is paid](docs/payments.md#close-lessons-until-a-fee-is-paid).
+
 ## 1.1.0
 
 - Owners can download all data of their organization in one ZIP file. See

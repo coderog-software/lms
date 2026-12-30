@@ -9,6 +9,7 @@ import {
   PercentField,
   percentText,
   readPercent,
+  today,
   useDay,
   usePercent,
 } from '../../components/money';
@@ -62,6 +63,7 @@ export default function Student() {
       <InvoiceList query={`studentId=${id}`} withStudent={false} />
       <h2 className="mt-8 text-lg font-semibold">{t('payments')}</h2>
       <PaymentList query={`studentId=${id}&show=all`} withStudent={false} />
+      <TimeToPay account={data} canManage={can('finance.manage')} onChange={reload} />
       <Scholarship account={data} canManage={can('finance.manage')} onChange={reload} />
     </Page>
   );
@@ -129,6 +131,80 @@ function Scholarship({
             <div className="mt-4">
               <ConfirmButton
                 label={t('endScholarship')}
+                busy={end.busy}
+                onConfirm={() => void end.run()}
+              />
+              <ErrorMessage error={end.error} />
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Lessons that an unpaid fee would close stay open until a day. */
+function TimeToPay({
+  account: { id, extension },
+  canManage,
+  onChange,
+}: {
+  account: StudentAccount;
+  canManage: boolean;
+  onChange: () => void;
+}) {
+  const { t } = useTranslation();
+  const day = useDay();
+  const [endsOn, setEndsOn] = useState(extension?.endsOn ?? '');
+  const [reason, setReason] = useState(extension?.reason ?? '');
+  const path = `/finance/students/${id}/extension`;
+  const { run, ...state } = useAction(async () => {
+    await api('PUT', path, { endsOn, reason });
+    onChange();
+  });
+  const end = useAction(async () => {
+    await api('DELETE', path);
+    setEndsOn('');
+    setReason('');
+    onChange();
+  });
+  if (!canManage && !extension) return null;
+  return (
+    <Card title={t('timeToPay')}>
+      {extension && (
+        <p className="mb-3">
+          {t('untilDay', { day: day(extension.endsOn) })}
+          {extension.reason && (
+            <>
+              {' · '}
+              <bdi>{extension.reason}</bdi>
+            </>
+          )}
+        </p>
+      )}
+      <p className="text-slate-700">{t('timeToPayHint')}</p>
+      {canManage && (
+        <>
+          <Form onSubmit={() => void run()} submit={t('save')} {...state}>
+            <Field
+              label={t('lastDay')}
+              type="date"
+              min={today()}
+              value={endsOn}
+              onChange={(event) => setEndsOn(event.target.value)}
+              required
+            />
+            <Field
+              label={t('reasonForOffice')}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              maxLength={200}
+            />
+          </Form>
+          {extension && (
+            <div className="mt-4">
+              <ConfirmButton
+                label={t('endTimeToPay')}
                 busy={end.busy}
                 onConfirm={() => void end.run()}
               />

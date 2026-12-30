@@ -7,7 +7,7 @@ import { CurrencySelect } from '../../components/choices';
 import { AmountField, PercentField, readAmount, readPercent, today } from '../../components/money';
 import { Button, Card, Field, Form, LoadState, Page, Select } from '../../components/ui';
 import { useAction, useLoad } from '../../hooks';
-import { DaysToPay, MonthField } from './Fees';
+import { DaysToPay, LessonLockSelect, MonthField } from './Fees';
 
 type Course = BillableList['items'][number];
 
@@ -83,6 +83,7 @@ function FeeForm({ course, onBack }: { course: Course; onBack: () => void }) {
   const [amount, setAmount] = useState('');
   const [taxRate, setTaxRate] = useState('0');
   const [dueDays, setDueDays] = useState('14');
+  const [lessonLock, setLessonLock] = useState<Fee['lessonLock']>('never');
   const [firstMonth, setFirstMonth] = useState(today().slice(0, 7));
   const [lastMonth, setLastMonth] = useState('');
   const monthly = schedule === 'monthly';
@@ -96,6 +97,7 @@ function FeeForm({ course, onBack }: { course: Course; onBack: () => void }) {
       amount: readAmount(amount, currency),
       taxRate: readPercent(taxRate),
       dueDays: Number(dueDays),
+      lessonLock,
       startsOn: monthly ? `${firstMonth}-01` : today(),
       endsOn: monthly && lastMonth ? `${lastMonth}-01` : null,
     });
@@ -160,6 +162,7 @@ function FeeForm({ course, onBack }: { course: Course; onBack: () => void }) {
           required
         />
         <DaysToPay value={dueDays} onChange={setDueDays} />
+        <LessonLockSelect value={lessonLock} onChange={setLessonLock} />
         {monthly && (
           <>
             <MonthField

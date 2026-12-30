@@ -18,6 +18,7 @@ export default function LearnCourse() {
     );
   }
   const lessons = course.modules.flatMap((module) => module.lessons);
+  const locked = course.lockedBy.length > 0;
   return (
     <Page key="ready" title={course.title}>
       {course.subject && (
@@ -40,6 +41,25 @@ export default function LearnCourse() {
       ) : (
         <Preview to={`/courses/${course.id}`} />
       )}
+      {locked && (
+        <section
+          aria-labelledby="locked"
+          className="mt-6 max-w-2xl rounded border border-amber-400 bg-amber-50 p-4 text-amber-950"
+        >
+          <h2 id="locked" className="font-semibold">
+            {t('lessonsLocked')}
+          </h2>
+          <p className="mt-1">{t('lessonsLockedHint')}</p>
+          <p className="mt-3">
+            <Link
+              to={`/fees/pay?invoices=${course.lockedBy.slice(0, 20).join()}`}
+              className={buttonStyle('main')}
+            >
+              {t('payNow')}
+            </Link>
+          </p>
+        </section>
+      )}
       {course.enrolled && <CourseTasks courseId={course.id} />}
       {lessons.length === 0 && <p className="mt-6">{t('noLessons')}</p>}
       {course.modules.map((module) => (
@@ -47,22 +67,36 @@ export default function LearnCourse() {
           <ol className="divide-y divide-slate-200">
             {module.lessons.map((lesson) => (
               <li key={lesson.id}>
-                <Link
-                  to={`/learn/lessons/${lesson.id}`}
-                  className="flex min-h-11 items-center gap-3 py-2 underline"
-                >
-                  <span aria-hidden="true">{lesson.completed ? '✓' : '○'}</span>
-                  <span className="min-w-0 break-words">
-                    <bdi>{lesson.title}</bdi>
-                    {lesson.completed && <span className="sr-only"> ({t('done')})</span>}
-                  </span>
-                </Link>
+                {locked ? (
+                  <p className={`${LESSON} text-slate-600`}>
+                    <LessonName lesson={lesson} />
+                  </p>
+                ) : (
+                  <Link to={`/learn/lessons/${lesson.id}`} className={`${LESSON} underline`}>
+                    <LessonName lesson={lesson} />
+                  </Link>
+                )}
               </li>
             ))}
           </ol>
         </Card>
       ))}
     </Page>
+  );
+}
+
+const LESSON = 'flex min-h-11 items-center gap-3 py-2';
+
+function LessonName({ lesson }: { lesson: Course['modules'][number]['lessons'][number] }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <span aria-hidden="true">{lesson.completed ? '✓' : '○'}</span>
+      <span className="min-w-0 break-words">
+        <bdi>{lesson.title}</bdi>
+        {lesson.completed && <span className="sr-only"> ({t('done')})</span>}
+      </span>
+    </>
   );
 }
 

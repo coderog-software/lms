@@ -70,7 +70,7 @@ export class LearningController {
   @Get('lessons/:id')
   @ApiOperation({ summary: 'One lesson' })
   @ApiResult(learnLessonSchema)
-  @ApiProblems(401, 404)
+  @ApiProblems(401, 403, 404)
   lesson(@CurrentAuth() auth: Auth, @Param('id', ParseUUIDPipe) id: string): Promise<LearnLesson> {
     return this.learning.lesson(auth, id);
   }

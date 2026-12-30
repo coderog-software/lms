@@ -66,12 +66,14 @@ export class LearningService {
     return this.db.run(async (tx) => {
       const { course, enrolled } = await this.access.forLearning(tx, auth, id);
       const done = await this.completedIn(tx, auth, id);
+      const locks = enrolled ? await this.access.lessonLocks(tx, [auth.userId], id) : [];
       return {
         id: course.id,
         title: course.title,
         subject: course.subject,
         summary: course.summary,
         enrolled,
+        lockedBy: locks.map(({ invoiceId }) => invoiceId),
         modules: (await readOutline(tx, id))
           .map((module) => ({
             ...module,
@@ -195,8 +197,10 @@ export class LearningService {
       )
       .groupBy(enrollments.userId, courses.id)
       .orderBy(asc(courses.title), asc(courses.id));
+    const locks = await this.access.lessonLocks(tx, userIds);
     for (const { userId, ...course } of rows) {
-      found.set(userId, [...(found.get(userId) ?? []), course]);
+      const locked = locks.some((lock) => lock.studentId === userId && lock.courseId === course.id);
+      found.set(userId, [...(found.get(userId) ?? []), { ...course, locked }]);
     }
     return found;
   }

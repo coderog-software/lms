@@ -5,6 +5,8 @@ import type {
   Fee,
   Invoice,
   InvoiceDetail,
+  LearnCourse,
+  MyCourseList,
   NewFee,
   PaymentDetail,
   StudentAccount,
@@ -377,6 +379,225 @@ describe('invoices', () => {
     ).json<{ items: Invoice[]; nextCursor: string }>();
     expect(items[0]!.id).toBe(old.id);
     expect(await find(`studentId=${person.id}&cursor=${nextCursor}`)).toEqual([made.id]);
+  });
+});
+
+describe('lessons that are closed until fees are paid', () => {
+  /** A course with one published lesson that has a file. */
+  async function lessonIn(courseId: string, of = tenant): Promise<{ id: string; file: string }> {
+    return asOwner(of, async (client) => {
+      const add = async (text: string, values: unknown[]) =>
+        (await client.query<{ id: string }>(`${text} RETURNING id`, values)).rows[0]!.id;
+      const module = await add(
+        `INSERT INTO course_modules (tenant_id, course_id, title, position) VALUES ($1, $2, 'One', 0)`,
+        [of.id, courseId],
+      );
+      const id = await add(
+        `INSERT INTO lessons (tenant_id, course_id, module_id, title, body, position, published)
+         VALUES ($1, $2, $3, 'Lesson', 'Secret text', 0, true)`,
+        [of.id, courseId, module],
+      );
+      const file = await add(
+        `INSERT INTO files (tenant_id, lesson_id, name, mime_type, size, ready)
+         VALUES ($1, $2, 'a.pdf', 'application/pdf', 1, true)`,
+        [of.id, id],
+      );
+      return { id, file };
+    });
+  }
+  const setDue = (person: Person, days: number) =>
+    asOwner(tenant, (client) =>
+      client.query('UPDATE invoices SET due_on = $2 WHERE student_id = $1', [
+        person.id,
+        addDays(today, days),
+      ]),
+    );
+  /** Asks every way to a lesson, which must all agree, and says whether it is closed. */
+  async function isClosed(person: Person, courseId: string, lesson: { id: string; file: string }) {
+    const answers = [
+      await person.call('GET', `/learning/lessons/${lesson.id}`),
+      await person.call('GET', `/files/${lesson.file}/content`),
+      await person.call('PUT', `/learning/lessons/${lesson.id}/completion`),
+      await person.call('DELETE', `/learning/lessons/${lesson.id}/completion`),
+    ];
+    const closed = answers.map(
+      (answer) =>
+        answer.statusCode === 403 && answer.json<{ code: string }>().code === 'fees_unpaid',
+    );
+    const page = (await person.call('GET', `/learning/courses/${courseId}`)).json<LearnCourse>();
+    // The titles stay visible, so that a student sees what the fee is for.
+    expect(page.modules[0]!.lessons).toMatchObject([{ id: lesson.id, title: 'Lesson' }]);
+    const { items } = (await person.call('GET', '/learning/courses')).json<MyCourseList>();
+    closed.push(page.lockedBy.length > 0, items.find(({ id }) => id === courseId)!.locked);
+    expect(new Set(closed).size).toBe(1);
+    return closed[0]!;
+  }
+
+  it('closes from the start until everything is paid, only for who owes', async () => {
+    const [person, free] = await Promise.all([student(), student()]);
+    await owner.call('PUT', `/finance/students/${free.id}/scholarship`, { percent: 10_000 });
+    const id = await course([person, free]);
+    const lesson = await lessonIn(id);
+    const other = await course([person]);
+    const otherLesson = await lessonIn(other);
+    await fee(id, { lessonLock: 'unpaid' });
+    await bill();
+    expect(await isClosed(person, id, lesson)).toBe(true);
+    expect(await isClosed(free, id, lesson)).toBe(false);
+    expect(await isClosed(person, other, otherLesson)).toBe(false);
+    // Whoever runs the course still sees everything.
+    expect((await owner.call('GET', `/learning/lessons/${lesson.id}`)).statusCode).toBe(200);
+
+    const [open] = await invoicesOf(person);
+    expect((await person.call('GET', `/learning/courses/${id}`)).json()).toMatchObject({
+      lockedBy: [open!.id],
+    });
+    // A bank slip that nobody has checked yet opens nothing.
+    const slip = { invoiceIds: [open!.id], amount: 100_00, paidOn: today };
+    expect((await person.call('POST', '/learning/payments/slips', slip)).statusCode).toBe(201);
+    await pay([open!.id], 99_99);
+    expect(await isClosed(person, id, lesson)).toBe(true);
+    const last = (await pay([open!.id], 1)).json<PaymentDetail>();
+    expect(await isClosed(person, id, lesson)).toBe(false);
+    // Money that goes back closes them again.
+    const refund = { amount: 1, reason: 'Sorry', owesAgain: true };
+    await owner.call('POST', `/payments/${last.id}/refunds`, refund);
+    expect(await isClosed(person, id, lesson)).toBe(true);
+    await owner.call('POST', `/invoices/${open!.id}/credit`, { amount: 1, reason: 'A gift' });
+    expect(await isClosed(person, id, lesson)).toBe(false);
+  });
+
+  it('or only once the last day to pay has passed, and the office can change its mind', async () => {
+    const person = await student();
+    const id = await course([person]);
+    const lesson = await lessonIn(id);
+    const made = await fee(id);
+    expect(made.lessonLock).toBe('never');
+    await bill();
+    await setDue(person, -1);
+    expect(await isClosed(person, id, lesson)).toBe(false);
+    const change = (fields: object) => owner.call('PATCH', `/fees/${made.id}`, fields);
+    expect((await change({ lessonLock: 'overdue' })).json()).toMatchObject({
+      lessonLock: 'overdue',
+    });
+    expect(await isClosed(person, id, lesson)).toBe(true);
+    // Another change leaves the rule alone.
+    expect((await change({ name: 'Tuition 2' })).json()).toMatchObject({ lessonLock: 'overdue' });
+    await setDue(person, 0);
+    expect(await isClosed(person, id, lesson)).toBe(false);
+    await change({ lessonLock: 'unpaid' });
+    expect(await isClosed(person, id, lesson)).toBe(true);
+    const [open] = await invoicesOf(person);
+    await owner.call('POST', `/invoices/${open!.id}/void`, { reason: 'A mistake' });
+    expect(await isClosed(person, id, lesson)).toBe(false);
+  });
+
+  it('counts the last day in the time zone of the organization', async () => {
+    const other = await freshTenant();
+    const boss = await addPerson(app, other, [{ preset: 'owner' }]);
+    const person = await addPerson(app, other, [{ preset: 'student' }]);
+    const id = await asOwner(other, async (client) => {
+      const { rows } = await client.query<{ id: string }>(
+        `INSERT INTO courses (tenant_id, title, status) VALUES ($1, 'Far', 'published') RETURNING id`,
+        [other.id],
+      );
+      await client.query(
+        'INSERT INTO enrollments (tenant_id, course_id, user_id) VALUES ($1, $2, $3)',
+        [other.id, rows[0]!.id, person.id],
+      );
+      return rows[0]!.id;
+    });
+    const lesson = await lessonIn(id, other);
+    await boss.call('POST', '/fees', {
+      courseId: id,
+      name: 'Tuition',
+      schedule: 'once',
+      amount: 1,
+      currency: 'USD',
+      dueDays: 0,
+      taxRate: 0,
+      startsOn: addDays(today, -3),
+      lessonLock: 'overdue',
+    });
+    await bill(other);
+    // The two are 25 hours apart, so it is never the same day in both.
+    const [early, late] = ['Pacific/Pago_Pago', 'Pacific/Kiritimati'];
+    for (const [zone, status] of [
+      [early, 200],
+      [late, 403],
+    ] as const) {
+      await asOwner(other, async (client) => {
+        await client.query('UPDATE tenant_settings SET time_zone = $1', [zone]);
+        await client.query('UPDATE invoices SET due_on = $1', [dayIn(early)]);
+      });
+      const answer = await person.call('GET', `/learning/lessons/${lesson.id}`);
+      expect([zone, answer.statusCode]).toEqual([zone, status]);
+    }
+  });
+
+  it('more time to pay opens them until its last day', async () => {
+    const person = await student();
+    const id = await course([person]);
+    const lesson = await lessonIn(id);
+    await fee(id, { lessonLock: 'unpaid' });
+    await bill();
+    const url = `/finance/students/${person.id}/extension`;
+    const account = async () =>
+      (await owner.call('GET', `/finance/students/${person.id}`)).json<StudentAccount>().extension;
+    const past = await owner.call('PUT', url, { endsOn: addDays(today, -1) });
+    expect(codeOf(past)).toEqual([422, 'date_in_past']);
+    const more = { endsOn: today, reason: 'Pays on Friday' };
+    expect((await owner.call('PUT', url, more)).statusCode).toBe(204);
+    expect(await account()).toEqual(more);
+    expect(await isClosed(person, id, lesson)).toBe(false);
+    await asOwner(tenant, (client) =>
+      client.query('UPDATE payment_extensions SET ends_on = $2 WHERE student_id = $1', [
+        person.id,
+        addDays(today, -1),
+      ]),
+    );
+    expect(await account()).toBeNull();
+    expect(await isClosed(person, id, lesson)).toBe(true);
+    await owner.call('PUT', url, more);
+    expect((await owner.call('DELETE', url)).statusCode).toBe(204);
+    expect(await isClosed(person, id, lesson)).toBe(true);
+  });
+
+  it('a parent sees that they are closed, and other offices cannot open them', async () => {
+    const child = await student();
+    const parent = await addPerson(app, tenant, [{ preset: 'parent' }]);
+    const id = await course([child]);
+    const lesson = await lessonIn(id);
+    await asOwner(tenant, (client) =>
+      client.query(
+        'INSERT INTO guardianships (tenant_id, guardian_id, student_id) VALUES ($1, $2, $3)',
+        [tenant.id, parent.id, child.id],
+      ),
+    );
+    const { id: feeId } = await fee(id, { lessonLock: 'unpaid' });
+    await bill();
+    expect((await parent.call('GET', '/learning/children')).json()).toMatchObject({
+      items: [{ id: child.id, courses: [{ id, locked: true }] }],
+    });
+    const stranger = await addPerson(app, await freshTenant(), [{ preset: 'owner' }]);
+    const elsewhere = await addPerson(app, tenant, [
+      { preset: 'accountant', place: tenant.units.north },
+    ]);
+    for (const [person, status] of [
+      [stranger, 404],
+      [elsewhere, 404],
+      [child, 403],
+      [parent, 403],
+    ] as const) {
+      const url = `/finance/students/${child.id}/extension`;
+      const answers = [
+        await person.call('PUT', url, { endsOn: addDays(today, 9) }),
+        await person.call('DELETE', url),
+        await person.call('PATCH', `/fees/${feeId}`, { lessonLock: 'never' }),
+      ];
+      expect(answers.map(({ statusCode }) => statusCode)).toEqual([status, status, status]);
+    }
+    expect(await isClosed(child, id, lesson)).toBe(true);
   });
 });
 

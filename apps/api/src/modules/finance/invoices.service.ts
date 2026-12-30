@@ -20,6 +20,7 @@ import {
   invoiceLines,
   invoices,
   paymentAllocations,
+  paymentExtensions,
   payments,
   scholarships,
   users,
@@ -142,6 +143,15 @@ export class InvoicesService {
         .select()
         .from(scholarships)
         .where(eq(scholarships.studentId, id));
+      const [extension] = await tx
+        .select({ endsOn: paymentExtensions.endsOn, reason: paymentExtensions.reason })
+        .from(paymentExtensions)
+        .where(
+          and(
+            eq(paymentExtensions.studentId, id),
+            gte(paymentExtensions.endsOn, await this.access.today(tx)),
+          ),
+        );
       const open = await tx
         .select({ currency: invoices.currency, amount: dueSum })
         .from(invoices)
@@ -177,6 +187,7 @@ export class InvoicesService {
               endsOn: scholarship.endsOn,
             }
           : null,
+        extension: extension ?? null,
         due: toSums(open),
         credit: toSums(credit),
       };

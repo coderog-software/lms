@@ -17,7 +17,27 @@ middle of a month costs the full month. Use **Take an amount off** to change tha
 Nobody gets two invoices for the same fee and month. A changed fee counts for new invoices only. For
 anything else, such as books, open the student under **Finance** and choose **Write an invoice**.
 
-An unpaid invoice doesn't close any lessons.
+## Close lessons until a fee is paid
+
+Each fee has a setting **Lessons**. An unpaid invoice of that fee then closes the lessons of its course
+for that student:
+
+| Setting                         | The lessons are closed                                         |
+| ------------------------------- | -------------------------------------------------------------- |
+| Always open                     | Never. Every fee starts with this                              |
+| Closed when the payment is late | From the day after the last day to pay, until it is paid       |
+| Closed until this fee is paid   | From the moment the student gets the invoice, until it is paid |
+
+- The student still sees the titles, with a button to pay. The texts, videos and files are closed.
+- Assignments, exams, the timetable and online meetings stay open.
+- The lessons open by themselves once the whole invoice is paid, credited or cancelled. A bank slip
+  counts once you confirm it. A refund that the student has to pay again closes them again.
+- A changed setting counts right away, also for invoices that were sent.
+- A new student gets the first invoice within a minute, and can read until then.
+- Invoices that you write yourself never close anything.
+
+To help one student, open the student under **Finance** and set **More time to pay**. All lessons stay open
+until that day.
 
 ## Discounts
 
