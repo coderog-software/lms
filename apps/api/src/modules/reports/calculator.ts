@@ -7,6 +7,7 @@ import {
 } from '@coderog/contracts';
 import { and, asc, eq, inArray, ne, type SQL, sql } from 'drizzle-orm';
 import {
+  assessmentExceptions,
   assessments,
   attendanceRecords,
   classes,
@@ -19,7 +20,7 @@ import {
   type terms,
   users,
 } from '../../database/schema.js';
-import { Papers } from '../assessments/index.js';
+import { gradeOf, Papers } from '../assessments/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import type { TenantTransaction } from '../tenancy/index.js';
 import { ReportSettingsService } from './settings.service.js';
@@ -29,7 +30,7 @@ export type TermRow = typeof terms.$inferSelect;
 /**
  * Works out what a report card says.
  *
- * Work counts in the term in which it is due. The best attempt counts, more points weigh more, and
+ * Work counts in the term in which it is due. Its rule says which attempt counts, more points weigh more, and
  * work that was not handed in in time counts as zero. Work that waits for its marks does not count.
  */
 @Injectable()
@@ -159,12 +160,12 @@ export class Calculator {
       .select({
         assessmentId: submissions.assessmentId,
         userId: submissions.userId,
-        points: sql<number | null>`max(${submissions.points})
-          FILTER (WHERE ${submissions.status} = 'marked')::float8`.as('best_points'),
+        points: sql<number | null>`${gradeOf}`.as('best_points'),
       })
       .from(submissions)
+      .innerJoin(assessments, eq(assessments.id, submissions.assessmentId))
       .where(inArray(submissions.userId, studentIds))
-      .groupBy(submissions.assessmentId, submissions.userId)
+      .groupBy(submissions.assessmentId, submissions.userId, assessments.gradeFrom)
       .as('best');
     return tx
       .select({
@@ -184,6 +185,13 @@ export class Calculator {
         best,
         and(eq(best.assessmentId, assessments.id), eq(best.userId, enrollments.userId)),
       )
+      .leftJoin(
+        assessmentExceptions,
+        and(
+          eq(assessmentExceptions.assessmentId, assessments.id),
+          eq(assessmentExceptions.userId, enrollments.userId),
+        ),
+      )
       .where(
         and(
           inArray(enrollments.userId, studentIds),
@@ -197,9 +205,12 @@ export class Calculator {
             sql`coalesce(${assessments.dueAt}, ${assessments.opensAt}, uuid_extract_timestamp(${assessments.id}))`,
           ),
           sql`(${best.points} IS NOT NULL
-            OR (${best.userId} IS NULL AND ${assessments.dueAt} < now()))`,
+            OR (${best.userId} IS NULL
+              AND coalesce(${assessmentExceptions.dueAt}, ${assessments.dueAt}) < now()))`,
           // Results that students may not see yet do not show up here either.
-          sql`NOT (${assessments.showResults} = 'after_due' AND ${assessments.dueAt} > now())`,
+          sql`NOT (${assessments.showResults} = 'after_due' AND greatest(${assessments.dueAt},
+            (SELECT max(x.due_at) FROM ${assessmentExceptions} x
+              WHERE x.assessment_id = ${assessments.id})) > now())`,
         ),
       )
       .orderBy(asc(assessments.dueAt), asc(assessments.id));

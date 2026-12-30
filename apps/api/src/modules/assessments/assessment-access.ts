@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull, or, type SQL, sql } from 'drizzle-orm';
 import {
+  assessmentExceptions,
   assessments,
   classes,
   classStudents,
@@ -16,6 +17,22 @@ import type { TenantTransaction } from '../tenancy/index.js';
 
 export type AssessmentRow = typeof assessments.$inferSelect;
 export type SubmissionRow = typeof submissions.$inferSelect;
+export type ExceptionRow = typeof assessmentExceptions.$inferSelect;
+
+/** The rules for one student. */
+export const withException = (row: AssessmentRow, other: ExceptionRow | null): AssessmentRow => ({
+  ...row,
+  opensAt: other?.opensAt ?? row.opensAt,
+  dueAt: other?.dueAt ?? row.dueAt,
+  timeLimitMinutes: other?.timeLimitMinutes ?? row.timeLimitMinutes,
+  maxAttempts: other?.maxAttempts ?? row.maxAttempts,
+});
+/** For queries that join assessments. */
+export const exceptionOf = (userId: string | SQL) =>
+  and(
+    eq(assessmentExceptions.assessmentId, assessments.id),
+    sql`${assessmentExceptions.userId} = ${userId}`,
+  );
 
 export const assessmentNotFound = () =>
   new ProblemException(404, 'assessment_not_found', 'This work does not exist');
@@ -70,6 +87,18 @@ export class AssessmentAccess {
     }
   }
 
+  /** Whether I may run any work of the course, also when I only teach one of its classes. */
+  async runsIn(tx: TenantTransaction, auth: Auth, courseId: string): Promise<boolean> {
+    if (await this.editsCourse(tx, auth, courseId)) return true;
+    const [one] = await tx
+      .select({ id: classes.id })
+      .from(classes)
+      .innerJoin(courses, eq(courses.id, classes.courseId))
+      .where(and(eq(classes.courseId, courseId), this.runs(auth)))
+      .limit(1);
+    return one !== undefined;
+  }
+
   async editsCourse(tx: TenantTransaction, auth: Auth, courseId: string): Promise<boolean> {
     try {
       return (await this.courseAccess.forStaff(tx, auth, courseId)).can.edit;
@@ -104,18 +133,26 @@ export class AssessmentAccess {
     )!;
   }
 
+  /** With the rules for this student. */
   async forStudent(
     tx: TenantTransaction,
     auth: Auth,
     id: string,
   ): Promise<{ row: AssessmentRow; courseTitle: string; className: string | null }> {
     const [found] = await tx
-      .select({ row: assessments, courseTitle: courses.title, className: classes.name })
+      .select({
+        row: assessments,
+        exception: assessmentExceptions,
+        courseTitle: courses.title,
+        className: classes.name,
+      })
       .from(assessments)
       .innerJoin(courses, eq(courses.id, assessments.courseId))
       .leftJoin(classes, eq(classes.id, assessments.classId))
+      .leftJoin(assessmentExceptions, exceptionOf(auth.userId))
       .where(and(eq(assessments.id, id), this.meantFor(auth.userId)));
     if (!found) throw assessmentNotFound();
-    return found;
+    const { row, exception, ...names } = found;
+    return { row: withException(row, exception), ...names };
   }
 }

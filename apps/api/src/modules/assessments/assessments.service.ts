@@ -7,7 +7,13 @@ import type {
   NewAssessment,
 } from '@coderog/contracts';
 import { and, desc, eq, exists, lt, sql } from 'drizzle-orm';
-import { assessments, classes, courses, submissions } from '../../database/schema.js';
+import {
+  assessmentExceptions,
+  assessments,
+  classes,
+  courses,
+  submissions,
+} from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
@@ -19,7 +25,7 @@ import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/inde
 import { AssessmentAccess, assessmentNotFound, type AssessmentRow } from './assessment-access.js';
 import { hasOpened } from './clock.js';
 import { toInput } from './marking.js';
-import { Papers } from './papers.js';
+import { type Paper, Papers, type SectionRow } from './papers.js';
 
 const toMark = sql<number>`(SELECT count(*)::int FROM ${submissions}
   WHERE ${submissions.assessmentId} = ${assessments}.id AND ${submissions.status} = 'submitted')`;
@@ -146,9 +152,7 @@ export class AssessmentsService implements OnModuleInit, FileRules {
         throw new ProblemException(422, 'due_required', 'Set when it closes, to show results then');
       }
       if (row.published && !old.published && row.kind === 'quiz') {
-        if ((await this.papers.read(tx, id)).length === 0) {
-          throw new ProblemException(422, 'no_questions', 'Add a question first');
-        }
+        refuseUnlessReady(await this.papers.read(tx, id));
       }
       if (!row.published && old.published) await this.refuseIfStarted(tx, id);
       if (row.maxPoints < old.maxPoints) {
@@ -173,13 +177,15 @@ export class AssessmentsService implements OnModuleInit, FileRules {
         (row.dueAt?.getTime() !== old.dueAt?.getTime() ||
           row.timeLimitMinutes !== old.timeLimitMinutes)
       ) {
-        // Whoever is working on it can get more time by this, and never less.
-        const end = sql`least(s.started_at + a.time_limit_minutes * interval '1 minute', a.due_at)`;
-        await tx.execute(sql`
-          UPDATE ${submissions} s
-          SET ends_at = CASE WHEN ${end} IS NULL THEN NULL ELSE greatest(s.ends_at, ${end}) END
-          FROM ${assessments} a
-          WHERE a.id = ${id} AND s.assessment_id = a.id AND s.status = 'active'`);
+        await moveEnds(tx, id);
+      }
+      if (row.penaltyPercent !== old.penaltyPercent) {
+        // Servers keep the paper in memory, with what a wrong answer costs.
+        await tx
+          .update(assessments)
+          .set({ paperVersion: sql`${assessments.paperVersion} + 1` })
+          .where(eq(assessments.id, id));
+        await this.papers.markAgain(tx, id);
       }
       await this.record(tx, auth, client, 'assessment.updated', row, {
         fields: Object.keys(input),
@@ -217,8 +223,21 @@ export class AssessmentsService implements OnModuleInit, FileRules {
       shuffle: row.shuffle,
       showResults: row.showResults,
       showAnswers: row.showAnswers,
+      mode: row.mode,
+      accessCode: row.accessCode,
+      oneAtATime: row.oneAtATime,
+      watch: row.watch,
+      gradeFrom: row.gradeFrom,
+      passPercent: row.passPercent,
+      penaltyPercent: row.penaltyPercent,
       files: await this.files.list(tx, 'assessment', id),
-      questions: paper.map((question) => ({ id: question.id, question: toInput(question) })),
+      sections: paper.sections.map(toSection),
+      questions: paper.questions.map((question) => ({
+        id: question.id,
+        question: toInput(question),
+        sectionId: question.sectionId,
+        cancelled: question.cancelled,
+      })),
       started: await isStarted(tx, id),
       canUseBank: await this.access.editsCourse(tx, auth, row.courseId),
     };
@@ -287,3 +306,41 @@ const toSummary = ({
   maxPoints: row.maxPoints,
   ...rest,
 });
+
+export const toSection = ({ id, title, body, draw, pointsEach, penaltyPercent }: SectionRow) => ({
+  id,
+  title,
+  body,
+  draw,
+  pointsEach,
+  penaltyPercent,
+});
+
+/** Whoever is working on a quiz can get more time by new rules, and never less. */
+export async function moveEnds(tx: TenantTransaction, assessmentId: string): Promise<void> {
+  await tx.execute(sql`
+    UPDATE ${submissions} s
+    SET ends_at = CASE WHEN n.ends_at IS NULL THEN NULL ELSE greatest(s.ends_at, n.ends_at) END
+    FROM (
+      SELECT o.id, least(coalesce(e.due_at, a.due_at), o.started_at
+          + coalesce(e.time_limit_minutes, a.time_limit_minutes) * interval '1 minute') AS ends_at
+      FROM ${submissions} o JOIN ${assessments} a ON a.id = o.assessment_id
+      LEFT JOIN ${assessmentExceptions} e ON e.assessment_id = a.id AND e.user_id = o.user_id
+      WHERE a.id = ${assessmentId} AND a.kind = 'quiz' AND o.status = 'active'
+    ) n WHERE s.id = n.id`);
+}
+
+/** What must be true of a quiz that students can see. */
+export function refuseUnlessReady({ sections, questions }: Paper): void {
+  if (questions.length === 0) {
+    throw new ProblemException(422, 'no_questions', 'Add a question first');
+  }
+  const total = (id: string) => questions.filter(({ sectionId }) => sectionId === id).length;
+  if (sections.some(({ id, draw }) => draw !== null && draw > total(id))) {
+    throw new ProblemException(
+      422,
+      'section_too_small',
+      'A section has fewer questions than each student should get',
+    );
+  }
+}

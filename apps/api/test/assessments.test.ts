@@ -8,7 +8,7 @@ import type {
   CourseDetail,
   Gradebook,
   PresetRoleKey,
-  QuestionInput,
+  NewQuestion,
   QuestionList,
   ResultList,
   Review,
@@ -76,7 +76,7 @@ async function openClass(courseId: string, ...people: Person[]): Promise<string>
   return id;
 }
 
-const SINGLE: QuestionInput = {
+const SINGLE: NewQuestion = {
   kind: 'single',
   text: '2 + 2',
   points: 2,
@@ -86,7 +86,7 @@ const SINGLE: QuestionInput = {
     { id: 'b', text: '5', correct: false },
   ],
 };
-const MULTIPLE: QuestionInput = {
+const MULTIPLE: NewQuestion = {
   kind: 'multiple',
   text: 'Even numbers',
   points: 3,
@@ -97,27 +97,27 @@ const MULTIPLE: QuestionInput = {
     { id: 'c', text: '4', correct: true },
   ],
 };
-const TRUE_FALSE: QuestionInput = {
+const TRUE_FALSE: NewQuestion = {
   kind: 'true_false',
   text: 'Zero is even',
   points: 1,
   explanation: '',
   correct: true,
 };
-const SHORT: QuestionInput = {
+const SHORT: NewQuestion = {
   kind: 'short',
   text: 'Capital of France',
   points: 1.5,
   explanation: '',
   accepted: ['Paris', 'City of Light'],
 };
-const ESSAY: QuestionInput = { kind: 'essay', text: 'Why?', points: 10, explanation: '' };
+const ESSAY: NewQuestion = { kind: 'essay', text: 'Why?', points: 10, explanation: '' };
 
 async function add(
   kind: 'quiz' | 'assignment',
   courseId: string,
   settings: AssessmentUpdate = {},
-  questions: QuestionInput[] = kind === 'quiz' ? [SINGLE] : [],
+  questions: NewQuestion[] = kind === 'quiz' ? [SINGLE] : [],
   classId: string | null = null,
 ): Promise<AssessmentDetail> {
   const { id } = await ok<AssessmentDetail>(
@@ -182,10 +182,36 @@ describe('who may do what', () => {
     'mark',
     'extend',
     'delete',
+    'add many questions',
+    'add section',
+    'change section',
+    'delete section',
+    'order sections',
+    'move question',
+    'cancel question',
+    'give exception',
+    'take exception',
+    'see statistics',
+    'see answers to question',
   ] as const;
-  const COURSE = ['create for course', 'see bank', 'add to bank', 'course grades'] as const;
-  const CLASS = ['create for class', 'class grades'] as const;
-  const LEARN = ['see task', 'start', 'see own work', 'save', 'hand in', 'take back'] as const;
+  const COURSE = [
+    'create for course',
+    'see bank',
+    'add to bank',
+    'course grades',
+    'see topics',
+    'add many to bank',
+  ] as const;
+  const CLASS = ['create for class', 'class grades', 'add picture'] as const;
+  const LEARN = [
+    'see task',
+    'start',
+    'see own work',
+    'save',
+    'check answer',
+    'hand in',
+    'take back',
+  ] as const;
   type Action =
     | (typeof STAFF)[number]
     | (typeof COURSE)[number]
@@ -230,9 +256,11 @@ describe('who may do what', () => {
   let work: string;
   let waiting: string;
   let bankQuestion: string;
+  let section: string;
+  let doer: Person;
   beforeAll(async () => {
     place = await course('north-a');
-    const doer = await person('student', 'north-a');
+    doer = await person('student', 'north-a');
     group = (
       await ok<ClassDetail>(
         owner.call('POST', '/classes', {
@@ -245,6 +273,8 @@ describe('who may do what', () => {
     ).id;
     await ok(owner.call('POST', `/classes/${group}/students`, { userIds: [doer.id] }));
     quiz = await add('quiz', place, { maxAttempts: 5 }, [SINGLE], group);
+    quiz = await ok(owner.call('POST', `/assessments/${quiz.id}/sections`, { title: 'Part' }));
+    section = quiz.sections[0]!.id;
     work = (await start(doer, quiz.id)).id;
     await ok(handIn(doer, work));
     waiting = (await start(doer, quiz.id)).id;
@@ -275,6 +305,33 @@ describe('who may do what', () => {
     mark: (p) => p.call('PUT', `/submissions/${work}/marks`, { feedback: 'Good' }),
     extend: (p) => p.call('POST', `/submissions/${waiting}/extension`, { minutes: 1 }),
     delete: (p) => p.call('DELETE', `/assessments/${quiz.id}`),
+    'add many questions': (p) =>
+      p.call('POST', `/assessments/${quiz.id}/questions/many`, { questions: [ESSAY] }),
+    'add section': (p) => p.call('POST', `/assessments/${quiz.id}/sections`, { title: 'A' }),
+    'change section': (p) =>
+      p.call('PUT', `/assessments/${quiz.id}/sections/${section}`, { title: 'Part' }),
+    'delete section': (p) => p.call('DELETE', `/assessments/${quiz.id}/sections/${section}`),
+    'order sections': (p) =>
+      p.call('PUT', `/assessments/${quiz.id}/sections/order`, { sectionIds: [NOBODY] }),
+    'move question': (p) =>
+      p.call('PUT', `/questions/${quiz.questions[0]!.id}/section`, { sectionId: null }),
+    'cancel question': (p) =>
+      p.call('PUT', `/questions/${quiz.questions[0]!.id}/cancelled`, { cancelled: false }),
+    'give exception': (p) =>
+      p.call('PUT', `/assessments/${quiz.id}/exceptions/${doer.id}`, { maxAttempts: 5 }),
+    'take exception': (p) => p.call('DELETE', `/assessments/${quiz.id}/exceptions/${doer.id}`),
+    'see statistics': (p) => p.call('GET', `/assessments/${quiz.id}/statistics`),
+    'see answers to question': (p) =>
+      p.call('GET', `/assessments/${quiz.id}/questions/${quiz.questions[0]!.id}/answers`),
+    'see topics': (p) => p.call('GET', `/courses/${place}/question-topics`),
+    'add many to bank': (p) =>
+      p.call('POST', `/courses/${place}/questions/many`, { questions: [ESSAY] }),
+    'add picture': (p) =>
+      p.call('POST', `/courses/${place}/pictures/files`, { name: 'a.png', size: 1 }),
+    'check answer': (p) =>
+      p.call('POST', `/learning/submissions/${waiting}/questions/${quiz.questions[0]!.id}/check`, {
+        value: null,
+      }),
     'create for course': (p) =>
       p.call('POST', '/assessments', { courseId: place, kind: 'quiz', title: 'New' }),
     'create for class': (p) =>
@@ -870,7 +927,7 @@ describe('quizzes', () => {
     await ok(handIn(student, first.id));
     const second = await start(student, quiz.id);
     await ok(save(student, second.id, [[single, 'b']]));
-    const fix = (id: string, question: QuestionInput) =>
+    const fix = (id: string, question: NewQuestion) =>
       owner.call('PUT', `/questions/${id}`, question);
     await ok(
       fix(single, {
@@ -922,7 +979,7 @@ describe('quizzes', () => {
     }));
     const quiz = await add('quiz', courseId, {}, [
       { ...SINGLE, options },
-      ...texts.map((text): QuestionInput => ({ ...SHORT, text, accepted: [text] })),
+      ...texts.map((text): NewQuestion => ({ ...SHORT, text, accepted: [text] })),
     ]);
     const ids = quiz.questions.map(({ id }) => id);
     const given = ['629e1048', ...texts];
@@ -1025,6 +1082,7 @@ describe('what students can find out', () => {
     expect(seen).toMatchObject({ status: 'marked', points: 2 });
     expect(seen.questions[0]!.result!.solution).toEqual({
       correct: ['a'],
+      matches: {},
       explanation: 'Count on.',
     });
   });

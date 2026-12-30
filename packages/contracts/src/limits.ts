@@ -7,7 +7,26 @@ export const ATTENDANCE_MINUTES_BEFORE = 60;
 /** Students open the meeting from this long before a lesson. */
 export const JOIN_MINUTES_BEFORE = 15;
 
-export const QUESTION_KINDS = ['single', 'multiple', 'true_false', 'short', 'essay'] as const;
+export const QUESTION_KINDS = [
+  'single',
+  'multiple',
+  'true_false',
+  'short',
+  'numeric',
+  'matching',
+  'ordering',
+  'blanks',
+  'essay',
+] as const;
+export const DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export const GRADE_FROM = ['best', 'last', 'first', 'average'] as const;
+export const WATCH_KINDS = ['left', 'copied', 'pasted'] as const;
+export const MAX_QUIZ_QUESTIONS = 200;
+export const MAX_QUIZ_SECTIONS = 20;
+/** Below this many attempts, numbers about single questions say more about chance than about them. */
+export const MIN_ATTEMPTS_FOR_STATISTICS = 10;
+export const hasPassed = (points: number, maxPoints: number, passPercent: number): boolean =>
+  points * 100 >= maxPoints * passPercent - 1e-6;
 /** Answers that arrive this late still count, because a slow connection is nobody's fault. */
 export const GRACE_SECONDS = 30;
 export const MAX_SUBMISSION_FILES = 10;

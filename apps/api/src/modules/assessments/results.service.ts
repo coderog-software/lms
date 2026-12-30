@@ -2,11 +2,14 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { MAX_EXPORT_ROWS } from '@coderog/contracts';
 import type {
   Attempt,
+  Exception,
   Extension,
   Gradebook,
   GradesExport,
   GradesQuery,
   Marks,
+  QuestionAnswers,
+  QuestionAnswersQuery,
   CourseListQuery,
   ResultList,
   Review,
@@ -14,11 +17,13 @@ import type {
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import {
   answers,
+  assessmentExceptions,
   assessments,
   classes,
   classStudents,
   courses,
   enrollments,
+  submissionEvents,
   submissions,
   users,
 } from '../../database/schema.js';
@@ -35,14 +40,18 @@ import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/inde
 import {
   AssessmentAccess,
   type AssessmentRow,
+  type ExceptionRow,
+  exceptionOf,
   submissionNotFound,
   type SubmissionRow,
+  withException,
 } from './assessment-access.js';
 import { showsResults } from './clock.js';
-import { tooManyPoints } from './assessments.service.js';
-import { markAnswer, toPaper } from './marking.js';
-import { Papers } from './papers.js';
-import { answersOf, toAttempt, toSubmission } from './work.service.js';
+import { moveEnds, tooManyPoints } from './assessments.service.js';
+import { gradeOf } from './grade.js';
+import { markAnswer, toPaperQuestion } from './marking.js';
+import { Papers, questionCount, questionsOf, toPaper } from './papers.js';
+import { answersOf, running, toAttempt, toSubmission } from './work.service.js';
 
 /** Marking and grades, for the people who run an assignment or a quiz. */
 @Injectable()
@@ -69,15 +78,19 @@ export class ResultsService implements OnModuleInit {
         studentId: users.id,
         student: users.displayName,
         rules: assessments,
+        exception: assessmentExceptions,
+        running,
         course: courses.title,
       })
       .from(submissions)
       .innerJoin(assessments, eq(assessments.id, submissions.assessmentId))
       .innerJoin(courses, eq(courses.id, assessments.courseId))
       .innerJoin(users, eq(users.id, submissions.userId))
+      .leftJoin(assessmentExceptions, exceptionOf(sql`${submissions.userId}`))
       .where(and(inArray(submissions.id, ids), eq(submissions.status, 'marked')));
     const ready = rows.filter(
-      ({ rules }) => rules.published && showsResults(rules, false, new Date()),
+      ({ rules, exception, running }) =>
+        rules.published && showsResults(withException(rules, exception), running, new Date()),
     );
     const family = await this.messages.families(
       tx,
@@ -136,14 +149,175 @@ export class ResultsService implements OnModuleInit {
             )
             .orderBy(asc(submissions.number))
         : [];
+      const exceptions = page.length
+        ? await tx
+            .select()
+            .from(assessmentExceptions)
+            .where(
+              and(
+                eq(assessmentExceptions.assessmentId, id),
+                inArray(
+                  assessmentExceptions.userId,
+                  page.map((person) => person.id),
+                ),
+              ),
+            )
+        : [];
+      const exceptionFor = new Map(exceptions.map((one) => [one.userId, one]));
+      const progress = await this.progress(tx, row, work);
       return {
-        items: page.map((person) => ({
-          ...person,
-          attempts: work
-            .filter(({ userId }) => userId === person.id)
-            .map((one) => toAttempt(row, one, true)),
-        })),
+        items: page.map((person) => {
+          const exception = exceptionFor.get(person.id) ?? null;
+          return {
+            ...person,
+            exception: exception && toException(exception),
+            attempts: work
+              .filter(({ userId }) => userId === person.id)
+              .map((one) => ({
+                ...toAttempt(withException(row, exception), one, true),
+                ...progress(one.id),
+              })),
+          };
+        }),
         nextCursor: people.length > limit ? (page.at(-1)?.id ?? null) : null,
+      };
+    });
+  }
+
+  /** How far each attempt is, and how often the student left the page. */
+  private async progress(tx: TenantTransaction, row: AssessmentRow, work: SubmissionRow[]) {
+    const ids = work.map(({ id }) => id);
+    const quiz = row.kind === 'quiz' && ids.length > 0;
+    const questions = quiz ? questionCount(await this.papers.cached(tx, row)) : 0;
+    const count = sql<number>`count(*)::int`;
+    const answered = quiz
+      ? await tx
+          .select({ id: answers.submissionId, total: count })
+          .from(answers)
+          .where(
+            and(
+              inArray(answers.submissionId, ids),
+              // Nothing, and what is left of an answer that was taken back.
+              sql`${answers.value} IS NOT NULL
+                AND ${answers.value} NOT IN ('null', '""', '[]', '{}')`,
+            ),
+          )
+          .groupBy(answers.submissionId)
+      : [];
+    const away =
+      quiz && row.watch
+        ? await tx
+            .select({ id: submissionEvents.submissionId, total: count })
+            .from(submissionEvents)
+            .where(
+              and(inArray(submissionEvents.submissionId, ids), eq(submissionEvents.kind, 'left')),
+            )
+            .groupBy(submissionEvents.submissionId)
+        : [];
+    const answeredIn = new Map(answered.map(({ id, total }) => [id, total]));
+    const awayIn = new Map(away.map(({ id, total }) => [id, total]));
+    return (id: string) => ({
+      answered: answeredIn.get(id) ?? 0,
+      questions,
+      timesAway: row.watch ? (awayIn.get(id) ?? 0) : null,
+    });
+  }
+
+  // --- Rules for one student ------------------------------------------------------------
+
+  /** Null: from now on, the same rules as for everyone. */
+  async setException(
+    auth: Auth,
+    id: string,
+    userId: string,
+    input: Exception | null,
+    client: ClientInfo,
+  ): Promise<void> {
+    await this.db.run(async (tx) => {
+      const row = await this.access.forStaff(tx, auth, id, 'update');
+      const [student] = await tx
+        .select({ id: users.id, displayName: users.displayName })
+        .from(users)
+        .where(and(eq(users.id, userId), studentsOf(row)));
+      if (!student) throw new ProblemException(404, 'user_not_found', 'This person does not exist');
+      if (input && Object.values(input).some((value) => value !== null)) {
+        const values = {
+          ...input,
+          opensAt: input.opensAt ? new Date(input.opensAt) : null,
+          dueAt: input.dueAt ? new Date(input.dueAt) : null,
+        };
+        const key = { tenantId: currentTenant().id, assessmentId: id, userId };
+        const { opensAt, dueAt } = withException(row, { ...key, ...values });
+        if (opensAt && dueAt && opensAt >= dueAt) {
+          throw new ProblemException(422, 'closes_before_opening', 'It must close after it opens');
+        }
+        await tx
+          .insert(assessmentExceptions)
+          .values({ ...key, ...values })
+          .onConflictDoUpdate({
+            target: [
+              assessmentExceptions.tenantId,
+              assessmentExceptions.assessmentId,
+              assessmentExceptions.userId,
+            ],
+            set: values,
+          });
+      } else {
+        await tx
+          .delete(assessmentExceptions)
+          .where(
+            and(eq(assessmentExceptions.assessmentId, id), eq(assessmentExceptions.userId, userId)),
+          );
+      }
+      await moveEnds(tx, id);
+      await this.record(tx, auth, client, 'assessment.exception', row, { student }, { ...input });
+    });
+  }
+
+  // --- Marking --------------------------------------------------------------------------
+
+  /** All answers to one question that were handed in. Names are left out, so that marks are fair. */
+  async answersTo(
+    auth: Auth,
+    id: string,
+    questionId: string,
+    { toMark, cursor, limit }: QuestionAnswersQuery,
+  ): Promise<QuestionAnswers> {
+    return this.db.run(async (tx) => {
+      const row = await this.access.forStaff(tx, auth, id);
+      await this.papers.settle(tx, eq(submissions.assessmentId, id));
+      const question = (await this.papers.read(tx, id)).questions.find(
+        (one) => one.id === questionId,
+      );
+      if (!question) {
+        throw new ProblemException(404, 'question_not_found', 'This question does not exist');
+      }
+      const rows = await tx
+        .select({ answer: answers })
+        .from(answers)
+        .innerJoin(submissions, eq(submissions.id, answers.submissionId))
+        .where(
+          and(
+            eq(answers.questionId, questionId),
+            eq(submissions.assessmentId, id),
+            sql`${submissions.status} <> 'active'`,
+            toMark ? isNull(answers.points) : undefined,
+            cursor ? lt(answers.submissionId, cursor) : undefined,
+          ),
+        )
+        .orderBy(desc(answers.submissionId))
+        .limit(limit + 1);
+      const page = rows.slice(0, limit);
+      return {
+        items: page.map(({ answer }) => ({
+          submissionId: answer.submissionId,
+          question: toPaperQuestion(question, answer, {
+            seed: answer.submissionId,
+            shuffle: row.shuffle,
+            show: 'solutions',
+          }),
+        })),
+        nextCursor: rows.length > limit ? (page.at(-1)?.answer.submissionId ?? null) : null,
       };
     });
   }
@@ -292,9 +466,10 @@ export class ResultsService implements OnModuleInit {
               .select({
                 userId: submissions.userId,
                 assessmentId: submissions.assessmentId,
-                points: sql<number>`max(${submissions.points})::float8`,
+                points: gradeOf,
               })
               .from(submissions)
+              .innerJoin(assessments, eq(assessments.id, submissions.assessmentId))
               .where(
                 and(
                   inArray(submissions.assessmentId, ids),
@@ -305,7 +480,7 @@ export class ResultsService implements OnModuleInit {
                   eq(submissions.status, 'marked'),
                 ),
               )
-              .groupBy(submissions.userId, submissions.assessmentId)
+              .groupBy(submissions.userId, submissions.assessmentId, assessments.gradeFrom)
           : [];
       return {
         assessments: columns,
@@ -387,7 +562,16 @@ export class ResultsService implements OnModuleInit {
     if (one.status === 'active' && !evenActive) {
       throw new ProblemException(409, 'not_handed_in', 'The student is still working on it');
     }
-    return { row, one };
+    const [exception] = await tx
+      .select()
+      .from(assessmentExceptions)
+      .where(
+        and(
+          eq(assessmentExceptions.assessmentId, row.id),
+          eq(assessmentExceptions.userId, one.userId),
+        ),
+      );
+    return { row: withException(row, exception ?? null), one };
   }
 
   private async markAnswers(
@@ -398,7 +582,12 @@ export class ResultsService implements OnModuleInit {
     given: Marks['answers'],
   ): Promise<void> {
     if (given.length === 0) return;
-    const paper = new Map((await this.papers.read(tx, row.id)).map((q) => [q.id, q]));
+    const paper = new Map(
+      questionsOf(await this.papers.read(tx, row.id), one).map((question) => [
+        question.id,
+        question,
+      ]),
+    );
     const before = await answersOf(tx, one.id);
     const rows = new Map(
       given.map(({ questionId, points, feedback }) => {
@@ -406,7 +595,7 @@ export class ResultsService implements OnModuleInit {
         if (!question) {
           throw new ProblemException(422, 'question_not_found', 'This question does not exist');
         }
-        if (points !== null && points > question.points) throw tooManyPoints();
+        if (points !== null && Math.abs(points) > question.points) throw tooManyPoints();
         const value = before.get(questionId)?.value ?? null;
         return [
           questionId,
@@ -416,7 +605,7 @@ export class ResultsService implements OnModuleInit {
             questionId,
             value,
             givenAt: 0,
-            points: points ?? markAnswer(question, value),
+            points: points ?? markAnswer(question, value, one.id),
             feedback,
             markedBy: points === null ? null : auth.userId,
           },
@@ -441,15 +630,27 @@ export class ResultsService implements OnModuleInit {
     row: AssessmentRow,
     one: SubmissionRow,
   ): Promise<Review> {
+    const paper = await this.papers.read(tx, row.id);
+    const events = await tx
+      .select({
+        kind: submissionEvents.kind,
+        at: submissionEvents.at,
+        seconds: submissionEvents.seconds,
+      })
+      .from(submissionEvents)
+      .where(eq(submissionEvents.submissionId, one.id))
+      .orderBy(asc(submissionEvents.at));
     return {
       ...toSubmission(row, one, true, new Date()),
       // Also before it is marked, so that a draft can be finished.
       feedback: one.feedback,
       student: await personOf(tx, one.userId),
       files: await this.files.list(tx, 'submission', one.id),
-      questions: toPaper(await this.papers.read(tx, row.id), await answersOf(tx, one.id), {
-        seed: null,
-        show: 'solutions',
+      events,
+      sections: paper.sections.map(({ id, title, body }) => ({ id, title, body })),
+      questions: toPaper(paper, one, await answersOf(tx, one.id), {
+        shuffle: false,
+        show: () => 'solutions',
       }),
     };
   }
@@ -458,7 +659,7 @@ export class ResultsService implements OnModuleInit {
     tx: TenantTransaction,
     auth: Auth,
     client: ClientInfo,
-    action: 'submission.marked' | 'submission.extended',
+    action: 'submission.marked' | 'submission.extended' | 'assessment.exception',
     row: AssessmentRow,
     { student }: Pick<Review, 'student'>,
     details: Record<string, unknown>,
@@ -471,6 +672,13 @@ export class ResultsService implements OnModuleInit {
     });
   }
 }
+
+const toException = ({ opensAt, dueAt, timeLimitMinutes, maxAttempts }: ExceptionRow) => ({
+  opensAt: opensAt?.toISOString() ?? null,
+  dueAt: dueAt?.toISOString() ?? null,
+  timeLimitMinutes,
+  maxAttempts,
+});
 
 const MAX_COLUMNS = 200;
 const RESULT_AFTER_SECONDS = 600;

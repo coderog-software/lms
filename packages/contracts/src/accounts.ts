@@ -271,6 +271,7 @@ export const AUDIT_ACTIONS = [
   'assessment.created',
   'assessment.updated',
   'assessment.deleted',
+  'assessment.exception',
   'submission.marked',
   'submission.extended',
   'fee.created',

@@ -6,10 +6,14 @@ import { MessagesModule } from '../messages/index.js';
 import { AssessmentAccess } from './assessment-access.js';
 import { AssessmentsController } from './assessments.controller.js';
 import { AssessmentsService } from './assessments.service.js';
+import { gradeOf } from './grade.js';
 import { Papers } from './papers.js';
+import { Pictures } from './pictures.service.js';
 import { QuestionsService } from './questions.service.js';
 import { ResultsController } from './results.controller.js';
 import { ResultsService } from './results.service.js';
+import { SectionsService } from './sections.service.js';
+import { StatisticsService } from './statistics.service.js';
 import { Suggestions } from './suggestions.service.js';
 import { WorkController } from './work.controller.js';
 import { WorkService } from './work.service.js';
@@ -21,8 +25,11 @@ import { WorkService } from './work.service.js';
     AssessmentAccess,
     AssessmentsService,
     Papers,
+    Pictures,
     QuestionsService,
     ResultsService,
+    SectionsService,
+    StatisticsService,
     Suggestions,
     WorkService,
   ],
@@ -30,4 +37,4 @@ import { WorkService } from './work.service.js';
 })
 export class AssessmentsModule {}
 
-export { Papers };
+export { gradeOf, Papers };
