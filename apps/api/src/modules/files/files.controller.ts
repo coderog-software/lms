@@ -15,6 +15,7 @@ import {
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { type FileInfo, fileInfoSchema } from '@coderog/contracts';
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { Client, type ClientInfo } from '../../http/client-info.js';
 import { ApiProblems, ApiResult } from '../../http/openapi.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { FileService } from './file.service.js';
@@ -49,9 +50,13 @@ export class FilesController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Finish an upload: checks the content and shows the file' })
   @ApiResult(fileInfoSchema)
-  @ApiProblems(401, 403, 404, 409, 422)
-  complete(@CurrentAuth() auth: Auth, @Param('id', ParseUUIDPipe) id: string): Promise<FileInfo> {
-    return this.files.complete(auth, id);
+  @ApiProblems(401, 403, 404, 409, 422, 503)
+  complete(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Client() client: ClientInfo,
+  ): Promise<FileInfo> {
+    return this.files.complete(auth, id, client);
   }
 
   @Delete(':id')

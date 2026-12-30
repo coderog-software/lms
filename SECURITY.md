@@ -21,4 +21,5 @@ The authors reviewed these parts in December 2026 and found no open serious prob
 - known problems in the packages that are used (`pnpm audit`)
 
 **Nobody from outside has reviewed it yet.** Have that done before you keep the data of many
-organizations. Uploads are not checked for viruses.
+organizations. Uploads are checked for viruses only if you
+[add a scanner](docs/hosting.md#virus-scanning).

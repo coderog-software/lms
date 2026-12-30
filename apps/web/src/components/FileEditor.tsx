@@ -64,7 +64,8 @@ export function FileEditor({
       <div role="status">
         {percent !== null && (
           <div className="mt-3">
-            <p>{t('uploading', { percent })}</p>
+            {/* The server checks the file once it has all of it, which can take some seconds. */}
+            <p>{percent < 100 ? t('uploading', { percent }) : t('checkingFile')}</p>
             <progress
               aria-label={t('uploading', { percent })}
               className="h-2 w-full"
