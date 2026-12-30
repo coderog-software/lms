@@ -18,11 +18,13 @@ type Kind = (typeof KINDS)[number];
 /** An assistant writes questions, and the teacher takes the good ones. */
 export function Suggestions({
   quiz,
+  sectionId,
   assistant,
   onChange,
   onClose,
 }: {
   quiz: AssessmentDetail;
+  sectionId: string | null;
   assistant: NonNullable<QuestionAssistantInfo['assistant']>;
   onChange: (quiz: AssessmentDetail) => void;
   onClose: () => void;
@@ -48,7 +50,7 @@ export function Suggestions({
     // In order, and each one is saved for itself. What is left after an error can be tried again.
     let left = items ?? [];
     for (const question of chosen.toSorted((a, b) => a - b).map((at) => items![at]!)) {
-      onChange(await api<AssessmentDetail>('POST', `${path}/questions`, { question }));
+      onChange(await api<AssessmentDetail>('POST', `${path}/questions`, { question, sectionId }));
       left = left.filter((one) => one !== question);
       setItems(left);
       setChosen((old) => old.slice(1).map((_, index) => index));

@@ -3,6 +3,22 @@
 Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
 [Semantic Versioning](https://semver.org): only a new first number can ask you to change something.
 
+## Unreleased
+
+- Quizzes and exams can do much more. See [the guide](docs/assessments.md#your-first-quiz-or-exam).
+  - Sections, from which each student gets some of the questions at random
+  - Four new kinds of questions: numbers and calculations with other values for each student, matching
+    pairs, putting in order, and filling in gaps
+  - Pictures and formulas in questions
+  - Points for a part of an answer, less for wrong answers, a pass mark, and a choice of which attempt
+    counts
+  - Practice, where students can check each answer at once
+  - An overview of all questions with marks to look at again, and one question at a time
+  - A code to start, and a note when students leave the page, copy or paste
+  - Other times or more attempts for single students
+  - Marking question by question without names, cancelled questions, and statistics
+  - Questions from text files in the GIFT and Aiken formats, and topics in the question bank
+
 ## 1.1.0
 
 - Owners can download all data of their organization in one ZIP file. See
