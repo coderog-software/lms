@@ -103,6 +103,7 @@ export function Children() {
 }
 
 export function CourseCards({ courses, link = false }: { courses: MyCourse[]; link?: boolean }) {
+  const { t } = useTranslation();
   if (courses.length === 0) return null;
   return (
     <ul className={LIST}>
@@ -121,6 +122,7 @@ export function CourseCards({ courses, link = false }: { courses: MyCourse[]; li
             </p>
           )}
           <CourseProgress done={course.completed} total={course.lessons} />
+          {course.locked && <p className="mt-2 text-sm font-medium">{t('lessonsLocked')}</p>}
         </li>
       ))}
     </ul>

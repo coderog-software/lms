@@ -117,18 +117,29 @@ export function TextArea({
 
 export function Select({
   label,
+  hint,
   children,
   ...select
-}: ComponentProps<'select'> & { label: string }) {
+}: ComponentProps<'select'> & { label: string; hint?: string }) {
   const id = useId();
   return (
     <div className="mt-4">
       <label htmlFor={id} className="mb-1 block font-medium">
         {label}
       </label>
-      <select id={id} className={CONTROL} {...select}>
+      <select
+        id={id}
+        className={CONTROL}
+        aria-describedby={hint ? `${id}-hint` : undefined}
+        {...select}
+      >
         {children}
       </select>
+      {hint && (
+        <p id={`${id}-hint`} className="mt-1 text-sm text-slate-600">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

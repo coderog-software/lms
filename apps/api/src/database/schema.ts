@@ -485,6 +485,9 @@ export const fees = pgTable('fees', {
   startsOn: date('starts_on').notNull(),
   endsOn: date('ends_on'),
   active: boolean('active').notNull().default(true),
+  lessonLock: text('lesson_lock', { enum: ['never', 'unpaid', 'overdue'] })
+    .notNull()
+    .default('never'),
 });
 
 export const coupons = pgTable('coupons', {
@@ -508,6 +511,13 @@ export const scholarships = pgTable('scholarships', {
   percent: integer('percent').notNull(),
   reason: text('reason').notNull(),
   endsOn: date('ends_on'),
+});
+
+export const paymentExtensions = pgTable('payment_extensions', {
+  tenantId: uuid('tenant_id').notNull(),
+  studentId: uuid('student_id').notNull(),
+  reason: text('reason').notNull(),
+  endsOn: date('ends_on').notNull(),
 });
 
 export const invoices = pgTable('invoices', {

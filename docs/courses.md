@@ -23,6 +23,9 @@ their progress on the course page.
 | Published | The course and its published lessons |
 | Archived  | Nothing, but their progress is kept  |
 
+A fee can close the lessons until it is paid. See
+[Fees and payments](payments.md#close-lessons-until-a-fee-is-paid).
+
 A course on the first page shows visitors only its title, subject, description and number of lessons.
 If you also let students join by themselves, any student of the organization can. Someone who was
 removed can't join again by themselves.

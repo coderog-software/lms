@@ -280,6 +280,8 @@ export const AUDIT_ACTIONS = [
   'coupon.updated',
   'scholarship.given',
   'scholarship.ended',
+  'extension.given',
+  'extension.ended',
   'invoice.created',
   'invoice.credited',
   'invoice.voided',

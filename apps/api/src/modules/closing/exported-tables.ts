@@ -33,6 +33,7 @@ export const EXPORTED: Record<string, readonly string[]> = {
   fees: [],
   coupons: [],
   scholarships: [],
+  payment_extensions: [],
   invoices: [],
   invoice_lines: [],
   payments: [],

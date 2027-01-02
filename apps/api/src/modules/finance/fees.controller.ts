@@ -24,6 +24,7 @@ import {
   feeUpdateSchema,
   newCouponSchema,
   newFeeSchema,
+  paymentExtensionSchema,
   scholarshipInputSchema,
   type BillableList,
   type BillableQuery,
@@ -36,6 +37,7 @@ import {
   type FeeListQuery,
   type FeeUpdate,
   type NewCoupon,
+  type PaymentExtension,
   type ScholarshipInput,
 } from '@coderog/contracts';
 import type { z } from 'zod';
@@ -44,6 +46,7 @@ import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, RequirePermission } from '../access/index.js';
 import { DiscountsService } from './discounts.service.js';
+import { ExtensionsService } from './extensions.service.js';
 import { FeesService } from './fees.service.js';
 
 /** FinanceAccess decides for which places. finance.test.ts lists who may do what. */
@@ -53,6 +56,7 @@ export class FeesController {
   constructor(
     @Inject(FeesService) private readonly fees: FeesService,
     @Inject(DiscountsService) private readonly discounts: DiscountsService,
+    @Inject(ExtensionsService) private readonly extensions: ExtensionsService,
   ) {}
 
   @Get('finance/billable')
@@ -178,5 +182,33 @@ export class FeesController {
     @Client() client: ClientInfo,
   ): Promise<void> {
     await this.discounts.endScholarship(auth, id, client);
+  }
+
+  @Put('finance/students/:id/extension')
+  @RequirePermission('finance.manage')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Keep the lessons of a student open until a day, whatever is unpaid' })
+  @ApiInput(paymentExtensionSchema)
+  @ApiProblems(400, 401, 403, 404, 422)
+  async giveExtension(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(paymentExtensionSchema) input: PaymentExtension,
+    @Client() client: ClientInfo,
+  ): Promise<void> {
+    await this.extensions.give(auth, id, input, client);
+  }
+
+  @Delete('finance/students/:id/extension')
+  @RequirePermission('finance.manage')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'End the extra time. Unpaid fees can close the lessons again' })
+  @ApiProblems(401, 403, 404)
+  async endExtension(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Client() client: ClientInfo,
+  ): Promise<void> {
+    await this.extensions.end(auth, id, client);
   }
 }
