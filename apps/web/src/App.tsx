@@ -68,6 +68,16 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
     needs: 'staff',
     Screen: lazy(() => import('./pages/Results')),
   },
+  {
+    path: '/assessments/:id/statistics',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/Statistics')),
+  },
+  {
+    path: '/assessments/:id/questions/:questionId',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/Answers')),
+  },
   { path: '/submissions/:id', needs: 'staff', Screen: lazy(() => import('./pages/Marking')) },
   { path: '/meetings/:id', Screen: lazy(() => import('./pages/MeetingProblem')) },
   { path: '/tasks/:id', Screen: lazy(() => import('./pages/Task')) },

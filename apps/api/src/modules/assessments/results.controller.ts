@@ -1,5 +1,6 @@
 import {
   Controller,
+  Delete,
   Get,
   HttpCode,
   Inject,
@@ -13,12 +14,20 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   attemptSchema,
   courseListQuerySchema,
+  type Exception,
+  exceptionSchema,
   extensionSchema,
   gradebookSchema,
   gradesExportSchema,
   gradesQuerySchema,
   type GradesExport,
   marksSchema,
+  type QuestionAnswers,
+  type QuestionAnswersQuery,
+  questionAnswersQuerySchema,
+  questionAnswersSchema,
+  type QuizStatistics,
+  quizStatisticsSchema,
   resultListSchema,
   reviewSchema,
   type Attempt,
@@ -36,12 +45,16 @@ import { ApiInput, ApiProblems, ApiResult } from '../../http/openapi.js';
 import { ValidBody, ValidQuery } from '../../http/validation.js';
 import { type Auth, CurrentAuth, SignedIn } from '../access/index.js';
 import { ResultsService } from './results.service.js';
+import { StatisticsService } from './statistics.service.js';
 
 @ApiTags('Results')
 @SignedIn({ apiKeys: 'courses.manage' })
 @Controller('api/v1')
 export class ResultsController {
-  constructor(@Inject(ResultsService) private readonly results: ResultsService) {}
+  constructor(
+    @Inject(ResultsService) private readonly results: ResultsService,
+    @Inject(StatisticsService) private readonly statistics: StatisticsService,
+  ) {}
 
   @Get('assessments/:id/results')
   @ApiOperation({ summary: 'Every student with their attempts' })
@@ -54,6 +67,59 @@ export class ResultsController {
     @ValidQuery(courseListQuerySchema) query: CourseListQuery,
   ): Promise<ResultList> {
     return this.results.results(auth, id, query);
+  }
+
+  @Put('assessments/:id/exceptions/:userId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Give one student other times or more attempts' })
+  @ApiInput(exceptionSchema)
+  @ApiProblems(400, 401, 403, 404, 422)
+  async setException(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @ValidBody(exceptionSchema) input: Exception,
+    @Client() client: ClientInfo,
+  ): Promise<void> {
+    await this.results.setException(auth, id, userId, input, client);
+  }
+
+  @Delete('assessments/:id/exceptions/:userId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Let the same rules as for everyone apply to a student again' })
+  @ApiProblems(401, 403, 404)
+  async deleteException(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Client() client: ClientInfo,
+  ): Promise<void> {
+    await this.results.setException(auth, id, userId, null, client);
+  }
+
+  @Get('assessments/:id/statistics')
+  @ApiOperation({ summary: 'How a quiz went, and how good each of its questions is' })
+  @ApiResult(quizStatisticsSchema)
+  @ApiProblems(401, 403, 404, 409)
+  quizStatistics(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<QuizStatistics> {
+    return this.statistics.ofQuiz(auth, id);
+  }
+
+  @Get('assessments/:id/questions/:questionId/answers')
+  @ApiOperation({ summary: 'All answers to one question, without names, to mark them in a row' })
+  @ApiInput(questionAnswersQuerySchema, 'query')
+  @ApiResult(questionAnswersSchema)
+  @ApiProblems(400, 401, 403, 404)
+  answersTo(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @ValidQuery(questionAnswersQuerySchema) query: QuestionAnswersQuery,
+  ): Promise<QuestionAnswers> {
+    return this.results.answersTo(auth, id, questionId, query);
   }
 
   @Get('submissions/:id')

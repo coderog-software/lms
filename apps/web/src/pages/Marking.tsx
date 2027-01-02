@@ -67,8 +67,36 @@ export default function Marking() {
           <FileList files={work.files} />
         </Card>
       )}
+      {work.watch && <Events events={work.events} />}
       <MarkForm work={work} onChange={setData} />
     </Page>
+  );
+}
+
+/** What happened during the attempt. A sign to ask about, never a proof. */
+function Events({ events }: Pick<Review, 'events'>) {
+  const { t, i18n } = useTranslation();
+  const dateTime = useDateTime();
+  const length = new Intl.NumberFormat(i18n.language, {
+    style: 'unit',
+    unit: 'second',
+    unitDisplay: 'long',
+  });
+  return (
+    <Card title={t('watched')}>
+      <p>{t(events.length === 0 ? 'watchedNothing' : 'watchedHint')}</p>
+      {events.length > 0 && (
+        <ul className="mt-2 max-h-60 overflow-y-auto" tabIndex={0}>
+          {events.map(({ kind, at, seconds }, index) => (
+            <li key={index} className="py-1">
+              <span className="text-slate-600">{dateTime(new Date(at).toISOString())}</span>{' '}
+              {t(`watch.${kind}`)}
+              {seconds > 0 && ` (${length.format(seconds)})`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
 
@@ -114,9 +142,9 @@ function MarkForm({ work, onChange }: { work: Review; onChange: (work: Review) =
                   <Field
                     label={t('points')}
                     type="number"
-                    min={0}
+                    min={-question.points}
                     max={question.points}
-                    step={0.25}
+                    step={0.01}
                     aria-label={t('pointsForQuestion', { number: index + 1 })}
                     value={markOf(question).points}
                     onChange={(event) => mark(question, { points: event.target.value })}

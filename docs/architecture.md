@@ -108,6 +108,10 @@ as a lesson or a student's work, registers that rule with the `files` module.
 - No job ends an exam. An attempt whose time is over is handed in and marked when someone next looks
   at it, so 10,000 attempts that end together cause no burst of work.
 - Each server keeps the questions of recent quizzes in memory.
+- The questions that a student gets at random are chosen once, at the start, and saved with the attempt.
+  The values of calculations are not saved: they always follow from the attempt and the question.
+- Formulas (`packages/contracts/src/formula.ts`) have a small reader of their own. Nothing that a teacher
+  writes is ever run as code.
 
 ## Money
 

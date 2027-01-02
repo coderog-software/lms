@@ -13,12 +13,13 @@ import {
   ConfirmButton,
   Details,
   ErrorMessage,
+  Field,
   LoadState,
   Page,
   TextArea,
 } from '../components/ui';
 import { countdown, ServerClock } from '../exam';
-import { useAction, useDateTime, useLoad, usePoints } from '../hooks';
+import { useAction, useDateTime, useLoad, usePercentage, usePoints } from '../hooks';
 
 /** One assignment or quiz, for a student. */
 export default function TaskPage() {
@@ -71,9 +72,13 @@ function Quiz({ task, reload }: Props) {
   const navigate = useNavigate();
   const dateTime = useDateTime();
   const points = usePoints();
+  const percentage = usePercentage();
+  const [code, setCode] = useState('');
   const active = task.attempts.find(({ status }) => status === 'active');
   const start = useAction(async () => {
-    const work = await api<Submission>('POST', `/learning/assessments/${task.id}/submissions`);
+    const work = await api<Submission>('POST', `/learning/assessments/${task.id}/submissions`, {
+      accessCode: code,
+    });
     await navigate(`/work/${work.id}`);
   });
   const left = task.maxAttempts - task.attempts.length;
@@ -91,8 +96,16 @@ function Quiz({ task, reload }: Props) {
                 : t('noLimit'),
             ],
             [t('attempts'), task.maxAttempts],
+            ...(task.maxAttempts > 1
+              ? [[t('attemptCounts'), t(`attemptCounts.${task.gradeFrom}`)] as [string, string]]
+              : []),
+            ...(task.passPercent !== null
+              ? [[t('neededToPass'), percentage(task.passPercent)] as [string, string]]
+              : []),
           ]}
         />
+        {task.mode === 'practice' && <p className="mt-4">{t('practiceHint')}</p>}
+        {task.hasPenalty && <p className="mt-4 font-medium">{t('penaltyWarning')}</p>}
         {task.state === 'upcoming' ? (
           <Waiting task={task} onOpen={reload} />
         ) : task.canStart || active ? (
@@ -101,13 +114,37 @@ function Quiz({ task, reload }: Props) {
               <p className="mt-4">{t('timeStartsHint')}</p>
             )}
             <p className="mt-2">{t('connectionHint')}</p>
-            <div className="mt-4">
-              <Button kind="main" disabled={start.busy} onClick={() => void start.run()}>
-                {t(
-                  active ? 'continueQuiz' : task.attempts.length > 0 ? 'tryOnceMore' : 'startQuiz',
-                )}
-              </Button>
-            </div>
+            {task.watch && <p className="mt-2 font-medium">{t('watchWarning')}</p>}
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void start.run();
+              }}
+            >
+              {task.needsCode && !active && (
+                <Field
+                  label={t('accessCode')}
+                  hint={t('accessCodeAsk')}
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  value={code}
+                  maxLength={50}
+                  required
+                  onChange={(event) => setCode(event.target.value)}
+                />
+              )}
+              <div className="mt-4">
+                <Button type="submit" kind="main" disabled={start.busy}>
+                  {t(
+                    active
+                      ? 'continueQuiz'
+                      : task.attempts.length > 0
+                        ? 'tryOnceMore'
+                        : 'startQuiz',
+                  )}
+                </Button>
+              </div>
+            </form>
           </>
         ) : (
           <p className="mt-4 font-medium">
@@ -181,7 +218,7 @@ function Assignment({ task, reload }: Props) {
   const { t } = useTranslation();
   const [mine] = task.attempts;
   const start = useAction(async () => {
-    await api<Submission>('POST', `/learning/assessments/${task.id}/submissions`);
+    await api<Submission>('POST', `/learning/assessments/${task.id}/submissions`, {});
     reload();
   });
   if (mine) return <MyWork key={mine.id} id={mine.id} closed={task.state === 'missed'} />;

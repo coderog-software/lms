@@ -32,11 +32,11 @@ type FileRow = typeof files.$inferSelect;
 const MEGABYTE = 1024 * 1024;
 export const VIRUS_SCANNER = Symbol('VIRUS_SCANNER');
 
-export type FileOwner = 'lesson' | 'assessment' | 'submission' | 'payment';
+export type FileOwner = 'lesson' | 'assessment' | 'submission' | 'payment' | 'course';
 
 /** What another module says about the files of its things. Both throw when I may not. */
 export interface FileRules {
-  read(tx: TenantTransaction, auth: Auth, ownerId: string): Promise<void>;
+  read(tx: TenantTransaction, auth: Auth, ownerId: string, fileId: string): Promise<void>;
   /** Must also keep the thing from being deleted while a file is added. */
   write(tx: TenantTransaction, auth: Auth, ownerId: string): Promise<void>;
   /** No limit without this. */
@@ -48,11 +48,13 @@ const COLUMN = {
   assessment: files.assessmentId,
   submission: files.submissionId,
   payment: files.paymentId,
+  course: files.courseId,
 };
 function ownerOf(row: FileRow): [FileOwner, string] {
   if (row.lessonId) return ['lesson', row.lessonId];
   if (row.assessmentId) return ['assessment', row.assessmentId];
   if (row.submissionId) return ['submission', row.submissionId];
+  if (row.courseId) return ['course', row.courseId];
   return ['payment', row.paymentId!];
 }
 
@@ -104,7 +106,7 @@ export class FileService {
       const rules = this.rulesOf(owner);
       await rules.write(tx, auth, ownerId);
       // Students can go on with their work and their payments when the plan has ended.
-      if (owner === 'lesson' || owner === 'assessment') await this.plans.requireActive(tx);
+      if (owner !== 'submission' && owner !== 'payment') await this.plans.requireActive(tx);
       await this.removeUnfinished(tx);
       // Uploads of one tenant wait here for each other, so together they cannot pass the limit.
       await tx.execute(
@@ -276,7 +278,7 @@ export class FileService {
         .where(and(eq(files.id, id), files.ready));
       if (!found) throw fileNotFound();
       const [owner, ownerId] = ownerOf(found);
-      await this.rulesOf(owner).read(tx, auth, ownerId);
+      await this.rulesOf(owner).read(tx, auth, ownerId, id);
       return found;
     });
     const file = { ...toFile(row), inline: opensInline(row.mimeType) };
@@ -311,7 +313,7 @@ export class FileService {
   }
 
   /** The worker deletes the content, and only if this transaction succeeds. */
-  private async remove(tx: TenantTransaction, fileIds: string[]): Promise<void> {
+  async remove(tx: TenantTransaction, fileIds: string[]): Promise<void> {
     if (fileIds.length === 0) return;
     await tx.delete(files).where(inArray(files.id, fileIds));
     await this.jobs.add(tx, 'files.delete', { fileIds });

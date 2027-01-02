@@ -292,3 +292,230 @@ test('the question bank fills a quiz, also in Arabic', async ({ page }) => {
   }
   await check(page);
 });
+
+/** The smallest picture there is. */
+const PICTURE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('an exam with sections, random questions, every kind of question and a code', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const name = unique('Big exam');
+  await signIn(page, TUTOR, 'owner');
+  await addTask(page, 'Quiz or exam', name);
+
+  // A section from which each student gets two of four questions, which come from a file.
+  await page.getByRole('button', { name: 'Add a section' }).click();
+  await page.getByLabel('Name of the section').fill('Quick sums');
+  await page.getByLabel('Text for the section').fill('Work these out **in your head**.');
+  await page.getByLabel('Give each student only some of the questions').check();
+  await page.getByLabel('Questions for each student').fill('2');
+  await page.getByLabel('Points for each question').fill('4');
+  await check(page);
+  await page.getByRole('button', { name: 'Add a section' }).click();
+  await expect(page.getByText('Each student gets 2 of 0 questions')).toBeVisible();
+  await page.getByLabel('Add new questions to').selectOption('Quick sums');
+  await page.getByRole('button', { name: 'Add questions from a file' }).click();
+  await page.getByLabel('Text file').setInputFiles({
+    name: 'sums.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from(
+      [1, 2, 3, 4].map((n) => `Sum ${n}: ${n} + 0? {=${n} ~0 ~9}`).join('\n\n') + '\n\nBroken {',
+    ),
+  });
+  await page.getByRole('button', { name: 'Look at the questions' }).click();
+  await expect(page.getByText('Questions found: 4')).toBeVisible();
+  await expect(page.getByText('Line 9:')).toBeVisible();
+  await check(page);
+  await page.getByRole('button', { name: 'Add these questions (4)' }).click();
+  await expect(page.getByText('Each student gets 2 of 4 questions')).toBeVisible();
+
+  await page.getByLabel('Add new questions to').selectOption('No section');
+  await addQuestion(page, 'Number or calculation', 'The area of [a] by [b]?', async () => {
+    await page.getByLabel('Right answer: a number or a formula').fill('a * b * c');
+    await page.getByRole('button', { name: 'Add a changing number' }).click();
+    await page.getByRole('button', { name: 'Add a changing number' }).click();
+    await expect(page.getByText('This formula does not work.')).toBeVisible();
+    await page.getByLabel('Right answer: a number or a formula').fill('a * b');
+    await expect(page.getByText('The area of 6 by 6?')).toBeVisible();
+    await page.getByLabel('Unit', { exact: true }).fill('cm²');
+    await page.getByText('Picture, topic and difficulty').click();
+    await page
+      .getByLabel('Picture', { exact: true })
+      .setInputFiles({ name: 'box.png', mimeType: 'image/png', buffer: PICTURE });
+    await page.getByLabel('What the picture shows').fill('A box');
+    await page.getByLabel('Topic', { exact: true }).fill('Geometry');
+    await check(page);
+  });
+  await expect(page.getByRole('img', { name: 'A box' })).toBeVisible();
+  await addQuestion(page, 'Matching pairs', 'Find the capitals.', async () => {
+    await page.getByLabel('Pair 1, first part').fill('France');
+    await page.getByLabel('Pair 1, second part').fill('Paris');
+    await page.getByLabel('Pair 2, first part').fill('Italy');
+    await page.getByLabel('Pair 2, second part').fill('Rome');
+    await page.getByRole('button', { name: 'Add a choice that fits nowhere' }).click();
+    await page.getByLabel('More choice 1').fill('Oslo');
+    await page.getByLabel('Give points for each part').check();
+    await page.getByLabel('Points', { exact: true }).fill('2');
+    await check(page);
+  });
+  await addQuestion(page, 'Put in order', 'From small to large.', async () => {
+    await page.getByLabel('Item 1').fill('one');
+    await page.getByLabel('Item 2').fill('two');
+    await check(page);
+  });
+  await page.getByRole('button', { name: 'Add a question' }).click();
+  await page.getByLabel('Kind of question').selectOption('Fill in the gaps');
+  await page
+    .getByLabel('Question', { exact: true })
+    .fill('The root of \\( x^2 \\) is [[x]], and the root of 9 is [[3|three]].');
+  await page.getByRole('button', { name: 'Add a question' }).click();
+  await expect(page.getByLabel('Kind of question')).toHaveCount(0);
+  await expect(page.locator('math').first()).toBeVisible();
+
+  await page.getByLabel('Needed to pass, in percent').fill('50');
+  await page.getByLabel('A wrong answer costs, in percent of its points').fill('25');
+  await page.getByLabel('Code to start').fill('Blue 42');
+  await page.getByLabel('Show one question at a time').check();
+  await page.getByLabel('Note when students leave the page').check();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await publish(page);
+  await check(page);
+
+  const student = await person(browser, 'student');
+  await student.getByRole('navigation').getByRole('link', { name: 'Tasks' }).click();
+  await student.getByRole('link', { name }).click();
+  await expect(student.getByText('Wrong answers cost points.')).toBeVisible();
+  await expect(student.getByText('Your teacher sees when you leave the page')).toBeVisible();
+  await student.getByLabel('Code to start').fill('Red');
+  await student.getByRole('button', { name: 'Start now' }).click();
+  await expect(student.getByText('This is not the right code.')).toBeVisible();
+  await check(student);
+  await student.getByLabel('Code to start').fill('blue 42');
+  await student.getByRole('button', { name: 'Start now' }).click();
+  await expect(student.getByText('Answered: 0 of 6')).toBeVisible();
+
+  const area = question(student, 'The area of');
+  await expect(area).toBeVisible();
+  const [, a, b] = /area of (\d+) by (\d+)/.exec((await area.textContent())!)!;
+  await area.getByLabel('Your answer').fill(String(Number(a) * Number(b)));
+  await check(student);
+  const next = student.getByRole('button', { name: 'Next question' });
+  await next.click();
+  const capitals = question(student, 'Find the capitals.');
+  await expect(capitals).toBeFocused();
+  await capitals.getByLabel('France').selectOption('Paris');
+  await capitals.getByLabel('Italy').selectOption('Oslo');
+  await capitals.getByRole('button', { name: 'Look at it again later' }).click();
+  await check(student);
+  await next.click();
+  const order = question(student, 'From small to large.');
+  await order.getByRole('button', { name: 'Move one up' }).click();
+  await expect(order.getByText('one is now number 1')).toBeAttached();
+  await check(student);
+  await next.click();
+  await student.getByLabel('Gap 1').fill('x');
+  await student.getByLabel('Gap 2').fill('Three');
+  await check(student);
+  await next.click();
+  // The first sum is right, and the second one is left out.
+  await expect(student.getByRole('heading', { name: 'Quick sums' })).toBeVisible();
+  const sum = question(student, 'Sum');
+  const [, right] = /Sum (\d)/.exec((await sum.textContent())!)!;
+  await sum.getByLabel(right!, { exact: true }).check();
+  const seen = student.getByRole('button', { name: 'Question 6, not seen yet' });
+  await expect(seen).toBeVisible();
+  await expect(
+    student.getByRole('button', { name: 'Question 2, answered, to look at again' }),
+  ).toBeVisible();
+  await check(student);
+
+  // Leaving the page is noted, and a new page still knows everything.
+  await student.evaluate(() => {
+    const show = (state: string) => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    show('hidden');
+    (window as unknown as { show: typeof show }).show = show;
+  });
+  await student.clock.fastForward(20_000);
+  await student.evaluate(() =>
+    (window as unknown as { show: (state: string) => void }).show('visible'),
+  );
+  await confirmHandIn(student);
+  // 1 + 1 of 2 + 1 + 1 + 4 of 13 points.
+  await expect(student.getByText('8 of 13 points')).toBeVisible();
+  await expect(student.getByText('Passed')).toBeVisible();
+  await check(student);
+
+  // The teacher sees what happened, gives this student one more attempt, and cancels a question.
+  await page.getByRole('link', { name: 'Results' }).click();
+  await expect(page.getByText('Left the page: 1')).toBeVisible();
+  const mine = page.getByRole('listitem').filter({ hasText: 'Left the page: 1' }).first();
+  await mine.getByRole('button', { name: /^Other times or attempts/ }).click();
+  await mine.getByLabel('Number of attempts').fill('2');
+  await check(page);
+  await mine.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Own rules:')).toBeVisible();
+  await page.getByRole('link', { name: /^Attempt 1/ }).click();
+  await expect(page.getByText('left the page (2')).toBeVisible();
+  await check(page);
+  await page.goBack();
+  await page.getByRole('link', { name: 'Statistics' }).click();
+  await expect(title(page)).toHaveText(`Statistics: ${name}`);
+  await expect(page.getByText('With fewer than 10 students')).toBeVisible();
+  await check(page);
+  await page.getByRole('link', { name: /^All answers.*2$/ }).click();
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await page.getByLabel('Points for answer 1').fill('2');
+  await page.getByRole('button', { name: 'Save marks' }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await check(page);
+  await student.reload();
+  await expect(student.getByText('9 of 13 points')).toBeVisible();
+  await student.getByRole('link', { name: `Back to ${name}` }).click();
+  await expect(student.getByRole('button', { name: 'Try once more' })).toBeVisible();
+  await student.context().close();
+
+  await page.goBack();
+  await page.goBack();
+  await page.goBack();
+  await page.getByRole('combobox').first().selectOption({ label: 'தமிழ்' });
+  await check(page);
+});
+
+test('practice shows at once whether an answer is right', async ({ page, browser }) => {
+  const name = unique('Practice');
+  await signIn(page, TUTOR, 'owner');
+  await addTask(page, 'Quiz or exam', name);
+  await addQuestion(page, 'True or false', 'Ice is warm.', async () => {
+    await page.getByLabel('Right answer', { exact: true }).selectOption('False');
+    await page.getByLabel('Explanation').fill('Ice melts at 0 °C.');
+  });
+  await addQuestion(page, 'True or false', 'Fire is hot.', async () => {});
+  await page.getByLabel('Kind of quiz').selectOption('practice');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Saved.')).toBeVisible();
+  await publish(page);
+
+  const student = await person(browser, 'student');
+  await startQuiz(student, name);
+  await question(student, 'Ice is warm.').getByLabel('True').check();
+  await student.getByRole('button', { name: /^Check my answer.*1$/ }).click();
+  await expect(student.getByText('Ice melts at 0 °C.')).toBeVisible();
+  await expect(question(student, 'Ice is warm.')).toHaveCount(0);
+  await question(student, 'Fire is hot.').getByLabel('True').check();
+  await check(student);
+  await student.reload();
+  await expect(student.getByText('Ice melts at 0 °C.')).toBeVisible();
+  await expect(student.getByText('Answered: 2 of 2')).toBeVisible();
+  await confirmHandIn(student);
+  await expect(student.getByText('1 of 2 points')).toBeVisible();
+  await student.context().close();
+});

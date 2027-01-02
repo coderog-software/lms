@@ -1,5 +1,8 @@
 import {
   type AnswerValue,
+  DIFFICULTIES,
+  type FormulaVariable,
+  GRADE_FROM,
   type GradeStep,
   MESSAGE_CHANNELS,
   MESSAGE_KINDS,
@@ -9,6 +12,7 @@ import {
   QUESTION_KINDS,
   type ReportContent,
   type TenantType,
+  WATCH_KINDS,
 } from '@coderog/contracts';
 import { sql } from 'drizzle-orm';
 import {
@@ -231,11 +235,12 @@ export const files = pgTable('files', {
     .primaryKey()
     .default(sql`uuidv7()`),
   tenantId: uuid('tenant_id').notNull(),
-  /** Exactly one of these four is set. */
+  /** Exactly one of these five is set. */
   lessonId: uuid('lesson_id'),
   assessmentId: uuid('assessment_id'),
   submissionId: uuid('submission_id'),
   paymentId: uuid('payment_id'),
+  courseId: uuid('course_id'),
   name: text('name').notNull(),
   mimeType: text('mime_type').notNull(),
   size: bigint('size', { mode: 'number' }).notNull(),
@@ -395,10 +400,32 @@ export const assessments = pgTable('assessments', {
     .notNull()
     .default('at_once'),
   showAnswers: boolean('show_answers').notNull().default(true),
+  mode: text('mode', { enum: ['exam', 'practice'] })
+    .notNull()
+    .default('exam'),
+  accessCode: text('access_code').notNull().default(''),
+  oneAtATime: boolean('one_at_a_time').notNull().default(false),
+  watch: boolean('watch').notNull().default(false),
+  gradeFrom: text('grade_from', { enum: GRADE_FROM }).notNull().default('best'),
+  passPercent: smallint('pass_percent'),
+  penaltyPercent: points('penalty_percent').notNull().default(0),
   paperVersion: integer('paper_version').notNull().default(0),
   updatedAt: instant('updated_at').notNull().defaultNow(),
 });
 
+export const quizSections = pgTable('quiz_sections', {
+  id: ownId(),
+  tenantId: uuid('tenant_id').notNull(),
+  assessmentId: uuid('assessment_id').notNull(),
+  position: integer('position').notNull().default(0),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  draw: smallint('draw'),
+  pointsEach: points('points_each'),
+  penaltyPercent: points('penalty_percent'),
+});
+
+type Choice = { id: string; text: string };
 export const questions = pgTable('questions', {
   id: ownId(),
   tenantId: uuid('tenant_id').notNull(),
@@ -413,7 +440,27 @@ export const questions = pgTable('questions', {
     options?: { id: string; text: string; correct: boolean }[];
     correct?: boolean;
     accepted?: string[];
+    partial?: boolean;
+    answer?: string;
+    tolerance?: number;
+    toleranceIn?: 'number' | 'percent';
+    unit?: string;
+    variables?: FormulaVariable[];
+    pairs?: { id: string; left: string; rightId: string }[];
+    /** The right side of pairs, with those that fit nowhere. */
+    choices?: Choice[];
+    /** In the right order. */
+    items?: Choice[];
+    gaps?: { id: string; accepted: string[] }[];
+    fromList?: boolean;
+    extras?: string[];
   }>('content').notNull(),
+  sectionId: uuid('section_id'),
+  topic: text('topic').notNull().default(''),
+  difficulty: text('difficulty', { enum: DIFFICULTIES }).notNull().default('medium'),
+  pictureId: uuid('picture_id'),
+  pictureAlt: text('picture_alt').notNull().default(''),
+  cancelled: boolean('cancelled').notNull().default(false),
 });
 
 export const submissions = pgTable('submissions', {
@@ -433,6 +480,26 @@ export const submissions = pgTable('submissions', {
   feedback: text('feedback').notNull().default(''),
   markedBy: uuid('marked_by'),
   markedAt: instant('marked_at'),
+  /** Null: all questions of the quiz. */
+  questionIds: uuid('question_ids').array(),
+});
+
+export const assessmentExceptions = pgTable('assessment_exceptions', {
+  tenantId: uuid('tenant_id').notNull(),
+  assessmentId: uuid('assessment_id').notNull(),
+  userId: uuid('user_id').notNull(),
+  opensAt: instant('opens_at'),
+  dueAt: instant('due_at'),
+  timeLimitMinutes: integer('time_limit_minutes'),
+  maxAttempts: smallint('max_attempts'),
+});
+
+export const submissionEvents = pgTable('submission_events', {
+  tenantId: uuid('tenant_id').notNull(),
+  submissionId: uuid('submission_id').notNull(),
+  at: bigint('at', { mode: 'number' }).notNull(),
+  kind: text('kind', { enum: WATCH_KINDS }).notNull(),
+  seconds: integer('seconds').notNull().default(0),
 });
 
 export const answers = pgTable('answers', {
@@ -444,6 +511,7 @@ export const answers = pgTable('answers', {
   points: points('points'),
   feedback: text('feedback').notNull().default(''),
   markedBy: uuid('marked_by'),
+  checked: boolean('checked').notNull().default(false),
 });
 
 // --- Money ---------------------------------------------------------------------------
