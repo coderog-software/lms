@@ -1,11 +1,15 @@
 import { randomBytes } from 'node:crypto';
+import { createServer, type Server } from 'node:net';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { text } from 'node:stream/consumers';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import type { CourseDetail, FileUpload, Lesson, FileInfo } from '@coderog/contracts';
+import type { AuditList, CourseDetail, FileUpload, Lesson, FileInfo } from '@coderog/contracts';
 import { AwsClient } from 'aws4fetch';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { VirusScanner } from '../src/modules/files/virus-scanner.js';
 import { parseRange } from '../src/modules/files/index.js';
 import { FILE_STORAGE, type FileStorage, matchesType } from '../src/modules/files/index.js';
 import { runAsTenant, TenantResolver } from '../src/modules/tenancy/index.js';
@@ -28,10 +32,57 @@ const S3 = {
 };
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(3_000_000)]);
 
+/** Every scanner reports this harmless text. In two parts, so that none reports this file. */
+const TEST_VIRUS = 'X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD' + '-ANTIVIRUS-TEST-FILE!$H+H*';
+
+/** Speaks like clamd, and finds only the text above. */
+class FakeScanner {
+  /** `down` hangs up. `limit` answers before it has read the file. */
+  state: 'up' | 'down' | 'limit' = 'up';
+  /** Runs before an answer about a file. */
+  beforeAnswer: () => Promise<unknown> = () => Promise.resolve();
+  private readonly server: Server = createServer((socket) => {
+    socket.on('error', () => {});
+    if (this.state === 'down') return void socket.destroy();
+    let received = Buffer.alloc(0);
+    socket.on('data', (part: Buffer) => {
+      if (socket.writableEnded) return;
+      received = Buffer.concat([received, part]);
+      if (received.equals(Buffer.from('zPING\0'))) return void socket.end('PONG\0');
+      if (this.state === 'limit') return void socket.end('INSTREAM size limit exceeded. ERROR\0');
+      const content = contentOf(received);
+      if (!content) return;
+      const answer = content.includes(TEST_VIRUS) ? 'Eicar-Test-Signature FOUND' : 'OK';
+      void this.beforeAnswer().then(() => socket.end(`stream: ${answer}\0`));
+    });
+  });
+
+  async start(): Promise<string> {
+    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve));
+    return `127.0.0.1:${(this.server.address() as { port: number }).port}`;
+  }
+  stop() {
+    this.server.close();
+  }
+}
+/** Null until the end has arrived. */
+function contentOf(message: Buffer): Buffer | null {
+  let at = 'zINSTREAM\0'.length;
+  const parts: Buffer[] = [];
+  while (at + 4 <= message.length) {
+    const length = message.readUInt32BE(at);
+    if (length === 0) return Buffer.concat(parts);
+    parts.push(message.subarray(at + 4, at + 4 + length));
+    at += 4 + length;
+  }
+  return null;
+}
+
 describe.each(['a folder', 'S3'])('files in %s', (kind) => {
   let app: NestFastifyApplication;
   let tenant: TestTenant;
   let folder: string;
+  const scanner = new FakeScanner();
   let owner: Person;
   let learner: Person;
   let stranger: Person;
@@ -52,6 +103,7 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
     }
     app = await startApp({
       STORAGE_PATH: folder,
+      CLAMAV_ADDRESS: await scanner.start(),
       MAX_UPLOAD_MB: '4',
       TENANT_STORAGE_GB: '0.01',
       ...(kind === 'S3' ? S3 : {}),
@@ -70,6 +122,7 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
   });
   afterAll(async () => {
     await app.close();
+    scanner.stop();
     await rm(folder, { recursive: true });
   });
 
@@ -200,6 +253,61 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
     expect((await open(owner, id)).body.toString()).toBe('first');
   });
 
+  it('keeps the content that was checked, whatever is sent afterwards', async () => {
+    const place = (await start('checked.txt', 5)).json<FileUpload>();
+    await send(place, Buffer.from('clean'));
+    // The address for the upload still works while the scanner is busy, and with S3 afterwards.
+    const again = vi.fn(() => send(place, Buffer.from('other')));
+    scanner.beforeAnswer = again;
+    const reply = await owner.call('POST', `/files/${place.id}/complete`);
+    scanner.beforeAnswer = () => Promise.resolve();
+    expect(again).toHaveBeenCalledOnce();
+    if (kind === 'S3') {
+      expect([reply.statusCode, reply.json().code]).toEqual([422, 'wrong_file_content']);
+      const second = (await start('checked.txt', 5)).json<FileUpload>();
+      await send(second, Buffer.from('clean'));
+      expect((await owner.call('POST', `/files/${second.id}/complete`)).statusCode).toBe(200);
+      expect(await send(second, Buffer.from('other'))).toBe(200);
+      expect((await open(owner, second.id)).body.toString()).toBe('clean');
+    } else {
+      expect(await again.mock.results[0]!.value).toBe(409);
+      expect(reply.statusCode).toBe(200);
+      expect((await open(owner, place.id)).body.toString()).toBe('clean');
+    }
+  });
+
+  it('refuses a file with a virus and tells the administrators', async () => {
+    const { id, reply } = await upload('homework.txt', Buffer.from(TEST_VIRUS));
+    expect([reply.statusCode, reply.json().code]).toEqual([422, 'file_infected']);
+    expect((await open(owner, id)).status).toBe(404);
+    const log = (await owner.call('GET', '/audit-logs')).json<AuditList>();
+    expect(log.items.find(({ action }) => action === 'file.infected')).toMatchObject({
+      targetName: 'homework.txt',
+      details: { virus: 'Eicar-Test-Signature' },
+    });
+  });
+
+  it('accepts nothing while the scanner does not work', async () => {
+    const refused = [503, 'virus_check_unavailable'];
+    const place = (await start('early.txt', 5)).json<FileUpload>();
+    await send(place, Buffer.from('early'));
+    scanner.state = 'down';
+    const none = await start('late.txt', 5);
+    expect([none.statusCode, none.json().code]).toEqual(refused);
+    const reply = await owner.call('POST', `/files/${place.id}/complete`);
+    expect([reply.statusCode, reply.json().code]).toEqual(refused);
+    scanner.state = 'up';
+    // It does not count as one of the files any more.
+    expect((await owner.call('POST', `/files/${place.id}/complete`)).statusCode).toBe(404);
+
+    const large = (await start('large.pdf', PDF.length)).json<FileUpload>();
+    await send(large, PDF);
+    scanner.state = 'limit';
+    const unchecked = await owner.call('POST', `/files/${large.id}/complete`);
+    scanner.state = 'up';
+    expect([unchecked.statusCode, unchecked.json().code]).toEqual([422, 'file_not_checkable']);
+  });
+
   it('deletes the stored content with the lesson and the course', async () => {
     const course = (await owner.call('POST', '/courses', { title: 'Gone' })).json<CourseDetail>();
     const { modules } = (
@@ -217,8 +325,11 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
       (await upload('one.txt', Buffer.from('one'), one)).id,
       (await upload('two.txt', Buffer.from('two'), two)).id,
     ];
-    const stored = (id: string) => app.get<FileStorage>(FILE_STORAGE).inspect(`${tenant.id}/${id}`);
-    expect((await stored(ids[0]!))?.size).toBe(3);
+    const stored = async (id: string) => {
+      const content = await app.get<FileStorage>(FILE_STORAGE).content(`${tenant.id}/${id}`);
+      return content && text(content);
+    };
+    expect(await stored(ids[0]!)).toBe('one');
     // Not read from the table: workers of other tests take jobs from there at any moment.
     const added = vi.spyOn(app.get(JobQueue), 'add');
     expect((await owner.call('DELETE', `/lessons/${one}`)).statusCode).toBe(204);
@@ -278,6 +389,15 @@ describe.each(['a folder', 'S3'])('files in %s', (kind) => {
     }>();
     expect(lesson.files.map((file) => file.name)).not.toContain('waiting.txt');
   });
+});
+
+/** Checks the real one: TEST_CLAMAV=host:3310 pnpm test files */
+it.runIf(process.env.TEST_CLAMAV)('works with ClamAV itself', async () => {
+  const scanner = new VirusScanner(process.env.TEST_CLAMAV!);
+  await scanner.check();
+  expect(await scanner.scan(Readable.from([Buffer.from('Hello')]))).toBeNull();
+  expect(await scanner.scan(Readable.from([PDF]))).toBeNull();
+  expect(await scanner.scan(Readable.from([Buffer.from(TEST_VIRUS)]))).toMatch(/eicar/i);
 });
 
 describe('ranges', () => {

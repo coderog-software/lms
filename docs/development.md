@@ -42,6 +42,8 @@ read it at <http://localhost:8025>. Settings are in `.env.development`.
 `pnpm e2e` also needs the worker, for email. It uses port 3000, or `E2E_PORT`, and the demo password above, or `DEMO_PASSWORD`. Run `pnpm --filter @coderog/web exec playwright install
 chromium` once first.
 
+`pnpm test` uses an imitation of the virus scanner. To test with a real one, set `TEST_CLAMAV=host:3310`.
+
 ## Load tests
 
 Never use these on a server that people use. They need the address of the database owner, because they
