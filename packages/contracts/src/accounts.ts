@@ -268,6 +268,7 @@ export const AUDIT_ACTIONS = [
   'session.deleted',
   'announcement.published',
   'announcement.deleted',
+  'file.infected',
   'assessment.created',
   'assessment.updated',
   'assessment.deleted',

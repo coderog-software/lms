@@ -63,7 +63,8 @@ addresses inside your network. If you run it only for yourself and want to reach
 ## Uploaded files
 
 Files are kept in the Docker volume `files`, up to `MAX_UPLOAD_MB` each and `TENANT_STORAGE_GB` for
-each organization. That suits one machine.
+each organization. That suits one machine. If you keep them in a folder of your own instead, its file system
+must support hard links, as all usual ones on Linux do.
 
 With several machines or many videos, use S3 or something compatible, such as Cloudflare R2. Set
 `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in `.env`.
@@ -75,7 +76,38 @@ Browsers then send and fetch files there directly, with links that expire. That 
 Choose before people upload files. Changing the setting later doesn't move existing files; copy them
 yourself, with the same names.
 
-Files are checked for their type and size, not for viruses.
+Files are checked for their type and size, and for viruses if you add a scanner.
+
+## Virus scanning
+
+Students and teachers share files, so checking them is worth it when the server has room.
+[ClamAV](https://www.clamav.net) needs about 1 GB of memory for its virus definitions, more than everything
+else together. That is why it is a choice: use a server with 4 GB, and leave it out on one with 2 GB. Add its
+file to the ones you start with, such as:
+
+```sh
+docker compose -f compose.yaml -f compose.https.yaml -f compose.antivirus.yaml up -d --build
+```
+
+- Every file for a lesson, a task, a student's work or a bank slip is checked before anyone can open it. A
+  file with a virus is deleted, the person is told, and the activity log shows who sent it.
+- **While the scanner is not running, nobody can upload files.** It needs up to a minute to start. Everything
+  else keeps working. `docker compose logs antivirus` shows problems.
+- It looks for new virus definitions four times a day. The server must be able to reach
+  `database.clamav.net`. Uploads wait while it loads them, about 40 seconds in our test.
+- Most files take less than a second, and one of 100 MB takes a few seconds. A ZIP file that takes longer
+  than two minutes or holds more than 10,000 files is refused, because it could not be checked completely.
+- `MAX_UPLOAD_MB` can be 2000 at most, because ClamAV cannot check larger files.
+
+To use a ClamAV server that you already have, set `CLAMAV_ADDRESS=host:3310` in `.env` instead of adding the
+file. Use the settings
+from `compose.antivirus.yaml` there. The connection is not
+encrypted, so keep it inside your own network.
+
+What it does not do: files from before you turned it on are not checked. No scanner finds every virus, and
+none can look into a ZIP file or document with a password. The logo of an organization is not checked;
+only administrators can change it, and only to a picture. With S3, the application fetches each new file once
+to check it.
 
 ## Organizations
 

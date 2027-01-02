@@ -1,0 +1,41 @@
+# Checks every uploaded file for viruses with ClamAV. Needs about 1 GB of memory more.
+#   docker compose -f compose.yaml -f compose.antivirus.yaml up -d --build
+services:
+  antivirus:
+    image: clamav/clamav:1.5
+    restart: unless-stopped
+    # The image's own start keeps running when the scanner has died. This way Docker starts it again.
+    command:
+      - sh
+      - -c
+      - freshclam --daemon --foreground --stdout --checks=4 & exec clamd --foreground
+    environment:
+      # At least the largest upload. Larger files would be refused.
+      CLAMD_CONF_StreamMaxLength: ${MAX_UPLOAD_MB:-100}M
+      CLAMD_CONF_MaxFileSize: ${MAX_UPLOAD_MB:-100}M
+      # Everything inside an archive together.
+      CLAMD_CONF_MaxScanSize: 2000M
+      # Says so when it gives up on a file, such as after two minutes. Otherwise it reports no virus.
+      CLAMD_CONF_AlertExceedsMax: 'yes'
+      # The slowest search is meant for small files. In large archives it takes a second for each MB.
+      CLAMD_CONF_PCREMaxFileSize: 10M
+      # Otherwise it needs twice the memory for each update. Uploads wait up to a minute then.
+      CLAMD_CONF_ConcurrentDatabaseReload: 'no'
+    # Keeps a small server alive if the scanner ever takes too much.
+    mem_limit: 2g
+    cap_drop: [ALL]
+    # To hand its files to a user without rights, and to become that user.
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    security_opt: ['no-new-privileges:true']
+    # Virus definitions, so that a new container does not download them all again.
+    volumes: [virus-definitions:/var/lib/clamav]
+    healthcheck:
+      test: [CMD, clamdcheck.sh]
+      interval: 10s
+      start_period: 5m
+  app:
+    environment:
+      CLAMAV_ADDRESS: antivirus:3310
+
+volumes:
+  virus-definitions:
