@@ -1,15 +1,22 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, open, rename, rm } from 'node:fs/promises';
+import { link, mkdir, open, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { randomUUID } from 'node:crypto';
-import { type FileStorage, START_BYTES, type StoredFile, WrongSizeError } from './storage.js';
+import {
+  type FileStorage,
+  ReplacedError,
+  START_BYTES,
+  type Upload,
+  WrongSizeError,
+} from './storage.js';
 
 const ID = /^[0-9a-f-]{36}$/;
 
 /** Keeps files in a folder. Several servers can share one, such as a Docker volume. */
 export class LocalStorage implements FileStorage {
+  readonly clearUploadAfterSeconds = null;
   private readonly root: string;
 
   constructor(folder: string) {
@@ -31,11 +38,14 @@ export class LocalStorage implements FileStorage {
     const file = await open(partial, 'wx', 0o640);
     try {
       await pipeline(exactly(content, size), file.createWriteStream());
-      // Nobody ever sees half a file.
-      await rename(partial, target);
+      // Nobody ever sees half a file, and content that was checked cannot be replaced: unlike a
+      // rename, this fails when the file exists.
+      await link(partial, target);
     } catch (error) {
-      await rm(partial, { force: true });
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new ReplacedError();
       throw error;
+    } finally {
+      await rm(partial, { force: true });
     }
   }
 
@@ -52,13 +62,19 @@ export class LocalStorage implements FileStorage {
     }
   }
 
-  async inspect(key: string): Promise<StoredFile | null> {
+  async received(key: string): Promise<Upload | null> {
     try {
       const file = await open(this.pathOf(key));
       try {
         const { size } = await file.stat();
         const { buffer, bytesRead } = await file.read(Buffer.alloc(START_BYTES), 0, START_BYTES, 0);
-        return { size, start: buffer.subarray(0, bytesRead) };
+        return {
+          size,
+          start: buffer.subarray(0, bytesRead),
+          content: () => Promise.resolve(this.read(key)),
+          // It is in its place already, and never changes there.
+          keep: () => Promise.resolve(),
+        };
       } finally {
         await file.close();
       }
@@ -66,6 +82,10 @@ export class LocalStorage implements FileStorage {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw error;
     }
+  }
+
+  clearUpload(): Promise<void> {
+    return Promise.resolve();
   }
 
   async delete(key: string): Promise<void> {

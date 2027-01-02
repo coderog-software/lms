@@ -94,8 +94,9 @@ the same way, with `ClassAccess` and `classes.test.ts`, and so do assignments an
 ## Uploaded files
 
 An upload has three steps, the same for a local folder and for S3: ask for a place, send the content,
-report that it is complete. The server then checks the size and the first bytes, and only then shows
-the file. Every download checks again whether the person may see it. The module that owns a file, such
+report that it is complete. The server then checks the size and the first bytes, asks the virus scanner if
+there is one, and only then shows the file. What was checked can't be replaced: a folder never overwrites a
+file, and with S3 an upload arrives as `<name>.upload` and exactly the checked version is copied. Every download checks again whether the person may see it. The module that owns a file, such
 as a lesson or a student's work, registers that rule with the `files` module.
 
 ## Exams

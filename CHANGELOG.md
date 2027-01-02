@@ -12,6 +12,15 @@ Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
   account. Try them in the sandbox first.
 - Fixed: PayHere settings could not be saved without typing the merchant secret again.
 
+## 1.2.0
+
+- Uploads can be checked for viruses with ClamAV. It needs about 1 GB of memory more, so it is off until you
+  add it. See [Virus scanning](docs/hosting.md#virus-scanning).
+- A file can no longer be replaced after it was checked. Before, someone who called the API directly could do
+  that for an hour with files in S3, and so get around the check of the file type.
+- With S3, new files first arrive under a name that ends in `.upload`. Uploads that are under way during the
+  upgrade have to be started again.
+
 ## 1.1.0
 
 - Owners can download all data of their organization in one ZIP file. See

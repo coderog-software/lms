@@ -56,6 +56,13 @@ const configSchema = addressSchema
     MAX_UPLOAD_MB: z.coerce.number().int().min(1).max(5000).default(100),
     /** Space for the files of one organization. */
     TENANT_STORAGE_GB: z.coerce.number().min(0.001).max(1_000_000).default(5),
+    /** A ClamAV server, such as antivirus:3310. It checks every upload. Empty means no checks. */
+    CLAMAV_ADDRESS: z
+      .union([
+        z.literal(''),
+        z.string().regex(/^([\w.-]+|\[[0-9a-f:]+\]):\d{1,5}$/i, 'Use host:port'),
+      ])
+      .default(''),
     /** Rooms for classes that meet online. meet.jit.si asks the teacher to sign in there. */
     JITSI_URL: z.url({ protocol: /^https?$/ }).default('https://meet.jit.si'),
     /** For your own Jitsi server that only lets people in with a signed token. */
@@ -94,6 +101,10 @@ const configSchema = addressSchema
       message: 'Set S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY with S3_ENDPOINT',
     },
   )
+  .refine((config) => !config.CLAMAV_ADDRESS || config.MAX_UPLOAD_MB <= 2000, {
+    path: ['MAX_UPLOAD_MB'],
+    message: 'ClamAV cannot check files above 2000 MB, so use a smaller limit with CLAMAV_ADDRESS',
+  })
   .refine((config) => !config.SMTP_URL || config.MAIL_FROM, {
     path: ['MAIL_FROM'],
     message: 'Set the sender address when SMTP_URL is set',

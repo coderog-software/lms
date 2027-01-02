@@ -14,6 +14,8 @@ export interface JobPayloads {
   /** Finds out how a charge ended whose answer was lost. */
   'finance.charge_check': { paymentId: string };
   'files.delete': { fileIds: string[] };
+  /** Removes what a browser sent to the storage, long after its link has expired. */
+  'files.clear_upload': { fileId: string };
   /** Finds out who should hear about these things, and writes the messages. */
   'messages.prepare': { kind: MessageKind; ids: string[]; after?: string };
   'messages.send': Record<string, never>;
