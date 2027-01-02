@@ -35,6 +35,7 @@ export const MESSAGE_VALUES = {
   invoice: ['name', 'organization', 'student', 'number', 'amount', 'date', 'link'],
   reminder: ['name', 'organization', 'student', 'number', 'amount', 'date', 'link'],
   payment: ['name', 'organization', 'student', 'number', 'amount', 'link'],
+  card_failed: ['name', 'organization', 'student', 'amount', 'card', 'link'],
   report_card: ['name', 'organization', 'student', 'term', 'link'],
   certificate: ['name', 'organization', 'student', 'course', 'link'],
   test: ['name', 'organization', 'link'],

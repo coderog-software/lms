@@ -4,7 +4,9 @@ import { ClassesModule } from '../classes/index.js';
 import { CoursesModule } from '../courses/index.js';
 import { MessagesModule } from '../messages/index.js';
 import { OrganizationModule } from '../organization/index.js';
+import { Autopay } from './autopay.service.js';
 import { Billing } from './billing.service.js';
+import { Cards } from './cards.service.js';
 import { FinanceMessages } from './finance-messages.js';
 import { ExtensionsService } from './extensions.service.js';
 import { DiscountsService } from './discounts.service.js';
@@ -34,7 +36,9 @@ import { FinanceSettingsService } from './settings.service.js';
     LearningFinanceController,
   ],
   providers: [
+    Autopay,
     Billing,
+    Cards,
     DiscountsService,
     ExtensionsService,
     FeesService,

@@ -9,10 +9,18 @@ import {
   type PaymentList,
   type PaymentListQuery,
   type Reason,
+  type RefundDecision,
 } from '@coderog/contracts';
 import { and, asc, desc, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { z } from 'zod';
-import { invoices, paymentAllocations, payments, refunds, users } from '../../database/schema.js';
+import {
+  gatewayRefunds,
+  invoices,
+  paymentAllocations,
+  payments,
+  refunds,
+  users,
+} from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { addDays } from '../../dates.js';
 import { ProblemException } from '../../http/problem.js';
@@ -31,11 +39,15 @@ import {
   type PaymentRow,
   receiptNumber,
 } from './finance-access.js';
+import { GatewayDirectory } from './gateway-directory.js';
 import { hasCredit, invoiceTitle } from './invoices.service.js';
 import { amountTooHigh, availableOf, invoiceNotOpen, Ledger } from './ledger.js';
 import { FinanceSettingsService } from './settings.service.js';
 
 const MAX_WAITING_SLIPS = 5;
+/** Longer than any request to a payment service takes. */
+const REFUND_ANSWER_MS = 2 * 60 * 1000;
+type RefundFacts = Omit<NewRefund, 'online'>;
 
 /** Money that arrives at the office or at the bank, and money that goes back. */
 @Injectable()
@@ -47,6 +59,7 @@ export class PaymentsService implements OnModuleInit, FileRules {
     @Inject(FinanceAccess) private readonly access: FinanceAccess,
     @Inject(Ledger) private readonly ledger: Ledger,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
+    @Inject(GatewayDirectory) private readonly gateways: GatewayDirectory,
     @Inject(FileService) private readonly files: FileService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Events) private readonly events: Events,
@@ -212,40 +225,171 @@ export class PaymentsService implements OnModuleInit, FileRules {
     });
   }
 
-  /** Writes down that money went back. The office itself hands it over, or the gateway's own page. */
+  /** Money goes back: someone has given it back already, or the payment service does it now. */
   async refund(
     auth: Auth,
     id: string,
-    { amount, reason, owesAgain }: NewRefund,
+    { online, ...input }: NewRefund,
+    client: ClientInfo,
+  ): Promise<PaymentDetail> {
+    if (online) return this.refundOnline(auth, id, input, client);
+    return this.db.run(async (tx) => {
+      const row = await this.refundable(tx, auth, id, input.amount);
+      await this.giveBack(tx, auth, client, row, input);
+      return this.detail(tx, id, true);
+    });
+  }
+
+  /**
+   * The service cannot recognize a repeated request. So the refund is stored first, and while its end
+   * is not known, no other refund of this payment is possible.
+   */
+  private async refundOnline(
+    auth: Auth,
+    id: string,
+    input: RefundFacts,
+    client: ClientInfo,
+  ): Promise<PaymentDetail> {
+    const { automatic, row, refundId } = await this.db.run(async (tx) => {
+      const row = await this.refundable(tx, auth, id, input.amount);
+      const service = await this.refunder(tx, row);
+      if (!service) {
+        throw new ProblemException(
+          409,
+          'refund_by_hand',
+          'The payment service cannot pay this back from here',
+        );
+      }
+      const [open] = await tx
+        .insert(gatewayRefunds)
+        .values({ tenantId: currentTenant().id, paymentId: id, ...input })
+        .returning();
+      return { automatic: service.automatic, row, refundId: open!.id };
+    });
+    const answer = await automatic.refund({
+      reference: row.gatewayRef!,
+      amount: input.amount === row.amount ? null : input.amount,
+      currency: row.currency,
+      reason: input.reason,
+    });
+    const detail = await this.db.run(async (tx) => {
+      // Unknown: a person has to look at the service and decide.
+      if (answer.state !== 'unknown') {
+        const reference = answer.state === 'done' ? answer.reference : '';
+        await this.closeRefund(tx, auth, client, id, refundId, answer.state === 'done', reference);
+        const problem = answer.state === 'account' ? answer.reason : '';
+        await this.gateways.report(tx, row.gateway!, problem);
+      }
+      return this.detail(tx, id, true);
+    });
+    if (answer.state === 'refused' || answer.state === 'account') {
+      throw new ProblemException(409, 'refund_refused', answer.reason || 'It was refused');
+    }
+    return detail;
+  }
+
+  /** Someone looked at the payment service, because its answer was lost. */
+  async decideRefund(
+    auth: Auth,
+    id: string,
+    { paidBack }: RefundDecision,
     client: ClientInfo,
   ): Promise<PaymentDetail> {
     return this.db.run(async (tx) => {
-      const row = await this.access.payment(tx, auth, id, 'finance.manage', true);
-      if (row.status !== 'succeeded') throw notReceived();
-      if (amount > row.amount - row.refunded) throw amountTooHigh();
-      const released = await this.ledger.release(tx, row, amount);
-      if (!owesAgain) {
-        for (const part of released) {
-          await tx
-            .update(invoices)
-            .set({ credited: sql`${invoices.credited} + ${part.amount}` })
-            .where(eq(invoices.id, part.invoiceId));
-        }
+      await this.access.payment(tx, auth, id, 'finance.manage', true);
+      const open = await this.openRefund(tx, id);
+      if (!open) throw new ProblemException(409, 'no_open_refund', 'There is no open refund');
+      if (open.createdAt.getTime() > Date.now() - REFUND_ANSWER_MS) {
+        throw new ProblemException(409, 'refund_running', 'Wait two minutes for the answer');
       }
-      await tx
-        .insert(refunds)
-        .values({ tenantId: currentTenant().id, paymentId: id, kind: 'refund', amount, reason });
-      await this.log(tx, auth, client, 'payment.refunded', row, {
-        amount,
-        currency: row.currency,
-        reason,
-        owesAgain,
-      });
-      await this.events.emit(tx, 'payment.refunded', [
-        { paymentId: id, studentId: row.studentId, kind: 'refund' },
-      ]);
+      await this.closeRefund(tx, auth, client, id, open.id, paidBack, '');
       return this.detail(tx, id, true);
     });
+  }
+
+  /** Locks the payment first. Only the first one who closes a refund changes anything. */
+  private async closeRefund(
+    tx: TenantTransaction,
+    auth: Auth,
+    client: ClientInfo,
+    paymentId: string,
+    refundId: string,
+    done: boolean,
+    gatewayRef: string,
+  ): Promise<void> {
+    const [row] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
+    const [closed] = await tx
+      .update(gatewayRefunds)
+      .set({ status: done ? 'done' : 'refused', gatewayRef: gatewayRef.slice(0, 100) })
+      .where(and(eq(gatewayRefunds.id, refundId), eq(gatewayRefunds.status, 'open')))
+      .returning();
+    if (!closed || !done) return;
+    // The bank can have taken the money back meanwhile. It never goes back twice in the books.
+    const amount = Math.min(closed.amount, row!.amount - row!.refunded);
+    if (amount > 0) await this.giveBack(tx, auth, client, row!, { ...closed, amount }, true);
+  }
+
+  private async openRefund(tx: TenantTransaction, paymentId: string) {
+    const [open] = await tx
+      .select()
+      .from(gatewayRefunds)
+      .where(and(eq(gatewayRefunds.paymentId, paymentId), eq(gatewayRefunds.status, 'open')));
+    return open;
+  }
+
+  /** A payment that can still be paid back, locked. */
+  private async refundable(
+    tx: TenantTransaction,
+    auth: Auth,
+    id: string,
+    amount: number,
+  ): Promise<PaymentRow> {
+    const row = await this.access.payment(tx, auth, id, 'finance.manage', true);
+    if (row.status !== 'succeeded') throw notReceived();
+    if (amount > row.amount - row.refunded) throw amountTooHigh();
+    if (await this.openRefund(tx, id)) {
+      throw new ProblemException(409, 'refund_open', 'Another refund of this payment is not clear');
+    }
+    return row;
+  }
+
+  /** The service that took this money, if it can also pay it back by itself. */
+  private async refunder(tx: TenantTransaction, row: PaymentRow) {
+    if (row.method !== 'online' || !row.gateway || !row.gatewayRef) return null;
+    const gateway = await this.gateways.find(tx, row.gateway);
+    return gateway?.automatic ? { name: gateway.name, automatic: gateway.automatic } : null;
+  }
+
+  private async giveBack(
+    tx: TenantTransaction,
+    auth: Auth,
+    client: ClientInfo,
+    row: PaymentRow,
+    { amount, reason, owesAgain }: RefundFacts,
+    online = false,
+  ): Promise<void> {
+    const released = await this.ledger.release(tx, row, amount);
+    if (!owesAgain) {
+      for (const part of released) {
+        await tx
+          .update(invoices)
+          .set({ credited: sql`${invoices.credited} + ${part.amount}` })
+          .where(eq(invoices.id, part.invoiceId));
+      }
+    }
+    await tx
+      .insert(refunds)
+      .values({ tenantId: currentTenant().id, paymentId: row.id, kind: 'refund', amount, reason });
+    await this.log(tx, auth, client, 'payment.refunded', row, {
+      amount,
+      currency: row.currency,
+      reason,
+      owesAgain,
+      ...(online && { online }),
+    });
+    await this.events.emit(tx, 'payment.refunded', [
+      { paymentId: row.id, studentId: row.studentId, kind: 'refund' },
+    ]);
   }
 
   /** Uses money that is left of a payment for another invoice of the same student. */
@@ -350,6 +494,11 @@ export class PaymentsService implements OnModuleInit, FileRules {
       .from(refunds)
       .where(eq(refunds.paymentId, id))
       .orderBy(asc(refunds.id));
+    const open = canManage ? await this.openRefund(tx, id) : undefined;
+    const service =
+      canManage && row.status === 'succeeded' && row.refunded < row.amount
+        ? await this.refunder(tx, row)
+        : null;
     return {
       ...toPayment(found!),
       reference: row.reference,
@@ -370,6 +519,10 @@ export class PaymentsService implements OnModuleInit, FileRules {
       })),
       files: await this.files.list(tx, 'payment', id),
       canManage,
+      refundService: service?.name ?? null,
+      openRefund: open
+        ? { amount: open.amount, reason: open.reason, createdAt: open.createdAt.toISOString() }
+        : null,
     };
   }
 

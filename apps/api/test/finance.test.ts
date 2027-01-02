@@ -883,6 +883,9 @@ describe('PayHere', () => {
       sandbox: true,
       merchantId: MERCHANT,
       hasSecret: true,
+      appId: '',
+      hasAppSecret: false,
+      problem: '',
       domain: tenant.host,
     });
     const { rows } = await asOwner(tenant, (client) =>

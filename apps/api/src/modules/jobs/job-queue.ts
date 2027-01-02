@@ -7,6 +7,12 @@ import type { TenantTransaction } from '../tenancy/index.js';
 export interface JobPayloads {
   /** Makes the invoices that are missing: of these students, or of everyone. */
   'finance.bill': { userIds?: string[] };
+  /** Looks which saved cards have something to pay. */
+  'finance.autopay': Record<string, never>;
+  /** Pays the monthly fees that are open from a saved card. */
+  'finance.charge': { cardId: string };
+  /** Finds out how a charge ended whose answer was lost. */
+  'finance.charge_check': { paymentId: string };
   'files.delete': { fileIds: string[] };
   /** Removes what a browser sent to the storage, long after its link has expired. */
   'files.clear_upload': { fileId: string };

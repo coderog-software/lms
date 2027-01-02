@@ -1,18 +1,19 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Checkout, CheckoutInput, PaymentOptions } from '@coderog/contracts';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { gatewayMessages, payments, refunds } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { Events } from '../events/index.js';
-import { PlanReader } from '../plans/index.js';
+import { Messages } from '../messages/index.js';
 import {
   currentTenant,
   PublicAddress,
   TenantDb,
   type TenantTransaction,
 } from '../tenancy/index.js';
+import { Cards } from './cards.service.js';
 import {
   FinanceAccess,
   invoiceNumber,
@@ -20,7 +21,7 @@ import {
   type PaymentRow,
 } from './finance-access.js';
 import { GatewayDirectory } from './gateway-directory.js';
-import type { GatewayMessage, GatewayNotice } from './gateways/index.js';
+import type { ChargeAnswer, GatewayMessage, GatewayNotice } from './gateways/index.js';
 import { Ledger } from './ledger.js';
 import { PaymentsService } from './payments.service.js';
 import { FinanceSettingsService } from './settings.service.js';
@@ -44,8 +45,9 @@ export class OnlinePayments {
     @Inject(Ledger) private readonly ledger: Ledger,
     @Inject(PaymentsService) private readonly payments: PaymentsService,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
-    @Inject(PlanReader) private readonly plans: PlanReader,
     @Inject(GatewayDirectory) private readonly gateways: GatewayDirectory,
+    @Inject(Cards) private readonly cards: Cards,
+    @Inject(Messages) private readonly messages: Messages,
     @Inject(Events) private readonly events: Events,
   ) {}
 
@@ -53,7 +55,7 @@ export class OnlinePayments {
   async options(): Promise<PaymentOptions> {
     return this.db.run(async (tx) => {
       return {
-        online: (await this.available(tx)).map(({ key, name, currencies, sandbox }) => ({
+        online: (await this.gateways.available(tx)).map(({ key, name, currencies, sandbox }) => ({
           gateway: key,
           name,
           currencies: [...currencies],
@@ -64,11 +66,6 @@ export class OnlinePayments {
     });
   }
 
-  private async available(tx: TenantTransaction) {
-    const { missingFeatures } = await this.plans.read(tx);
-    return missingFeatures.includes('online_payments') ? [] : this.gateways.enabled(tx);
-  }
-
   /** Begins a payment of everything that is still due of these invoices. */
   async checkout(
     auth: Auth,
@@ -76,7 +73,7 @@ export class OnlinePayments {
     client: ClientInfo,
   ): Promise<Checkout> {
     const { gateway, payment, title } = await this.db.run(async (tx) => {
-      const gateway = (await this.available(tx)).find((one) => one.key === key);
+      const gateway = (await this.gateways.available(tx)).find((one) => one.key === key);
       if (!gateway) {
         throw new ProblemException(409, 'online_payment_off', 'Online payment is off');
       }
@@ -86,6 +83,29 @@ export class OnlinePayments {
           422,
           'currency_not_supported',
           'The payment service does not take this currency',
+        );
+      }
+      // The saved card is being charged, or it is not clear yet whether it was.
+      const [running] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(
+          and(
+            eq(payments.studentId, first.studentId),
+            eq(payments.status, 'pending'),
+            isNotNull(payments.cardId),
+            gt(payments.createdAt, sql`now() - interval '2 days'`),
+            arrayOverlaps(
+              payments.invoiceIds,
+              invoices.map(({ id }) => id),
+            ),
+          ),
+        );
+      if (running) {
+        throw new ProblemException(
+          409,
+          'charge_running',
+          'The saved card is being charged for this. Try again later',
         );
       }
       const [recent] = await tx
@@ -173,6 +193,59 @@ export class OnlinePayments {
     });
   }
 
+  /** What came of a charge that we asked for ourselves. A message about it can come as well. */
+  async settle(paymentId: string, answer: ChargeAnswer): Promise<void> {
+    await this.db.run(async (tx) => {
+      const [payment] = await tx
+        .select()
+        .from(payments)
+        .where(eq(payments.id, paymentId))
+        .for('update');
+      if (!payment?.gateway) return;
+      if (answer.state !== 'unknown') {
+        const problem = answer.state === 'account' ? answer.reason : '';
+        await this.gateways.report(tx, payment.gateway, problem);
+      }
+      switch (answer.state) {
+        case 'succeeded': {
+          const message = { orderId: paymentId, outcome: 'succeeded' as const, ...answer };
+          await this.remember(tx, payment, payment.gateway, message);
+          return this.handle(tx, payment, message);
+        }
+        case 'refused':
+          return this.fail(tx, payment, answer.reason, true);
+        case 'account':
+          return this.fail(tx, payment, answer.reason, false);
+        case 'unknown':
+          // It stays pending, and the next hourly run asks the service.
+          this.logger.warn({ payment: paymentId, reason: answer.reason }, 'A charge is not clear');
+      }
+    });
+  }
+
+  /** The payment is locked. */
+  private async fail(
+    tx: TenantTransaction,
+    payment: PaymentRow,
+    note = '',
+    counts = true,
+  ): Promise<void> {
+    // The money of an earlier attempt can already be here.
+    if (payment.status !== 'pending') return;
+    await tx
+      .update(payments)
+      .set({ status: 'failed', note: note.slice(0, 300) })
+      .where(eq(payments.id, payment.id));
+    const card = payment.cardId && (await this.cards.lock(tx, payment.cardId));
+    if (!card) return;
+    if (counts) {
+      await this.cards.refused(tx, card);
+      await this.messages.notify(tx, 'card_failed', [payment.id]);
+    } else {
+      await this.cards.wait(tx, card.id);
+    }
+  }
+
   private async remember(
     tx: TenantTransaction,
     payment: PaymentRow,
@@ -210,13 +283,12 @@ export class OnlinePayments {
       case 'pending':
         return;
       case 'failed':
-        // The money of an earlier attempt can already be here.
-        if (payment.status === 'pending') {
-          await tx.update(payments).set({ status: 'failed' }).where(eq(payments.id, payment.id));
-        }
-        return;
+        return this.fail(tx, payment);
       case 'succeeded': {
         if (await this.byReference(tx, payment.gateway!, message.reference)) return;
+        if (payment.cardId && (await this.cards.lock(tx, payment.cardId))) {
+          await this.cards.worked(tx, payment.cardId);
+        }
         const received = await this.takeMoney(tx, payment, message);
         // The bank can take money back before we hear that it came.
         const [taken] = await tx

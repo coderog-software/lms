@@ -18,6 +18,7 @@ import type { TenantTransaction } from '../tenancy/index.js';
 
 export type InvoiceRow = typeof invoices.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;
+const HOURS = { from: 9, to: 18 };
 type FinancePermission = Extract<Permission, 'finance.read' | 'finance.manage'>;
 
 /**
@@ -132,6 +133,15 @@ export class FinanceAccess {
     const place = places.find(({ orgUnitId }) => reaches(auth, permission, orgUnitId));
     if (!place) throw forbidden();
     return place;
+  }
+
+  /** Nobody hears about money at night. */
+  async isDaytime(tx: TenantTransaction): Promise<boolean> {
+    const timeZone = await this.organization.timeZone(tx, null);
+    const hour = Number(
+      new Intl.DateTimeFormat('en', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(),
+    );
+    return hour >= HOURS.from && hour < HOURS.to;
   }
 
   /** The date in the organization. */

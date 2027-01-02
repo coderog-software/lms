@@ -49,6 +49,9 @@ export const payhereInputSchema = z.object({
     .regex(/^\d{1,20}$/),
   /** Leave it out to keep the one that is stored. */
   merchantSecret: z.string().trim().min(1).max(500).optional(),
+  /** An API key, for saved cards and refunds. Empty turns both off. Leave it out to keep it. */
+  appId: z.string().trim().max(200).optional(),
+  appSecret: z.string().trim().min(1).max(500).optional(),
 });
 export type PayhereInput = z.infer<typeof payhereInputSchema>;
 /** The secret itself never leaves the server. */
@@ -57,10 +60,18 @@ export const payhereSettingsSchema = z.object({
   sandbox: z.boolean(),
   merchantId: z.string(),
   hasSecret: z.boolean(),
+  appId: z.string(),
+  hasAppSecret: z.boolean(),
+  /** Why PayHere refused a charge or refund because of this account. Empty: nothing is known. */
+  problem: z.string(),
   /** PayHere asks for this name when it creates the secret. */
   domain: z.string(),
 });
 export type PayhereSettings = z.infer<typeof payhereSettingsSchema>;
+
+/** What does not work with the API key, or an empty text. */
+export const gatewayCheckSchema = z.object({ problem: z.string() });
+export type GatewayCheck = z.infer<typeof gatewayCheckSchema>;
 
 // --- Fees ---------------------------------------------------------------------------
 
@@ -218,6 +229,34 @@ export const paymentExtensionSchema = z.object({
 });
 export type PaymentExtension = z.infer<typeof paymentExtensionSchema>;
 
+// --- Saved cards ------------------------------------------------------------------------
+
+/** A card that pays the monthly fees of one student. Its number stays at the payment service. */
+export const savedCardSchema = z.object({
+  id: z.uuid(),
+  /** `pending`: the page of the payment service was opened. */
+  status: z.enum(['pending', 'active', 'ended']),
+  /** Such as VISA. */
+  brand: z.string(),
+  last4: z.string(),
+  endedReason: z
+    .enum(['removed', 'replaced', 'declined', 'failed', 'account_changed', 'not_related'])
+    .nullable(),
+  /** The last charge was refused, and it is tried again after this time. */
+  nextTryAt: z.iso.datetime().nullable(),
+});
+export type SavedCard = z.infer<typeof savedCardSchema>;
+/** Without a student: my own. */
+export const cardQuerySchema = z.object({ studentId: z.uuid().optional() });
+export type CardQuery = z.infer<typeof cardQuerySchema>;
+export const cardStateSchema = z.object({
+  /** Null: this organization takes no saved cards. */
+  service: z.object({ name: z.string(), sandbox: z.boolean() }).nullable(),
+  /** The one that is used, or else the last one. */
+  card: savedCardSchema.nullable(),
+});
+export type CardState = z.infer<typeof cardStateSchema>;
+
 // --- Students ---------------------------------------------------------------------------
 
 export const billedStudentListSchema = z.object({
@@ -240,6 +279,7 @@ export const studentAccountSchema = z.object({
   due: sumsSchema,
   /** Received, but not used for an invoice. */
   credit: sumsSchema,
+  card: savedCardSchema.nullable(),
 });
 export type StudentAccount = z.infer<typeof studentAccountSchema>;
 
@@ -372,19 +412,21 @@ export type NewSlip = z.input<typeof newSlipSchema>;
 
 const payerText = (max: number) => z.string().trim().min(1).max(max);
 /** What the payment service asks for. It goes there and is not kept here. */
+const payerSchema = z.object({
+  firstName: payerText(100),
+  lastName: payerText(100),
+  email: z.email().max(200),
+  phone: payerText(30),
+  address: payerText(200),
+  city: payerText(100),
+  country: payerText(100),
+});
+export type Payer = z.infer<typeof payerSchema>;
 export const checkoutInputSchema = z.object({
   /** One of the payment services in the options. */
   gateway: z.string().max(60).default('payhere'),
   invoiceIds: invoiceIdsSchema,
-  payer: z.object({
-    firstName: payerText(100),
-    lastName: payerText(100),
-    email: z.email().max(200),
-    phone: payerText(30),
-    address: payerText(200),
-    city: payerText(100),
-    country: payerText(100),
-  }),
+  payer: payerSchema,
 });
 export type CheckoutInput = z.infer<typeof checkoutInputSchema>;
 /** Where the browser goes now. The payment service then takes the money. */
@@ -395,6 +437,11 @@ export const checkoutSchema = z.object({
   fields: z.record(z.string(), z.string()).nullable(),
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
+
+export const newCardSchema = z.object({ studentId: z.uuid().optional(), payer: payerSchema });
+export type NewCard = z.infer<typeof newCardSchema>;
+export const cardPageSchema = checkoutSchema.omit({ paymentId: true });
+export type CardPage = z.infer<typeof cardPageSchema>;
 
 export const paymentOptionsSchema = z.object({
   /** Payment services. Empty: online payment is off. */
@@ -430,7 +477,7 @@ export const paymentSchema = z.object({
 export type Payment = z.infer<typeof paymentSchema>;
 export const paymentDetailSchema = paymentSchema.extend({
   reference: z.string(),
-  /** Why a slip was rejected. */
+  /** Why a slip was rejected, or a saved card refused. */
   note: z.string(),
   /** The number at the payment service. */
   gatewayRef: z.string().nullable(),
@@ -448,6 +495,12 @@ export const paymentDetailSchema = paymentSchema.extend({
   ),
   files: z.array(fileInfoSchema),
   canManage: z.boolean(),
+  /** The name of the payment service that can pay it back. Null: someone has to do it by hand. */
+  refundService: z.string().nullable(),
+  /** The service was asked for this refund, and its answer is missing. */
+  openRefund: z
+    .object({ amount: moneySchema, reason: z.string(), createdAt: z.iso.datetime() })
+    .nullable(),
 });
 export type PaymentDetail = z.infer<typeof paymentDetailSchema>;
 
@@ -470,7 +523,12 @@ export const newRefundSchema = z.object({
   reason: z.string().trim().min(1).max(300),
   /** True: the student has to pay the invoice again. */
   owesAgain: z.boolean(),
+  /** True: the payment service pays it back now. False: someone has paid it back already. */
+  online: z.boolean().default(false),
 });
+/** Someone looked at the payment service: was the open refund paid back? */
+export const refundDecisionSchema = z.object({ paidBack: z.boolean() });
+export type RefundDecision = z.infer<typeof refundDecisionSchema>;
 export type NewRefund = z.infer<typeof newRefundSchema>;
 export const allocationSchema = z.object({ invoiceId: z.uuid() });
 export type Allocation = z.infer<typeof allocationSchema>;
@@ -483,6 +541,8 @@ export const financeOverviewSchema = z.object({
   slipsToCheck: z.number().int(),
   /** Payments with money that is not used for an invoice. */
   creditPayments: z.number().int(),
+  /** The payment service refuses our account, so saved cards are not charged. */
+  gatewayProblem: z.boolean(),
 });
 export type FinanceOverview = z.infer<typeof financeOverviewSchema>;
 

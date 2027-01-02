@@ -14,6 +14,12 @@ Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
 - A fee can close the lessons of its course until it is paid, or once the payment is late. You can give
   single students more time. It is off until you choose it for a fee. See
   [Close lessons until a fee is paid](docs/payments.md#close-lessons-until-a-fee-is-paid).
+- Families can save a card that pays the monthly fees by itself, through PayHere. See
+  [Automatic payment](docs/payments.md#automatic-payment).
+- The office can pay an online payment back through PayHere without leaving CodeROG.
+- Both need an API key from PayHere, and were tested only with an imitation of PayHere, never with a real
+  account. Try them in the sandbox first.
+- Fixed: PayHere settings could not be saved without typing the merchant secret again.
 
 ## 1.1.0
 

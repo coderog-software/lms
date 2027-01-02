@@ -22,6 +22,7 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
   { path: '/report-cards/:id', needs: 'learner', Screen: lazy(() => import('./pages/ReportCard')) },
   { path: '/fees', label: 'fees', needs: 'learner', Screen: lazy(() => import('./pages/MyFees')) },
   { path: '/fees/pay', needs: 'learner', Screen: lazy(() => import('./pages/Pay')) },
+  { path: '/fees/card', needs: 'learner', Screen: lazy(() => import('./pages/SaveCard')) },
   { path: '/fees/payments/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyPayment')) },
   { path: '/fees/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyInvoice')) },
   {

@@ -23,6 +23,11 @@ export default function Overview() {
               [t('invoiceState.overdue'), data.overdue],
             ]}
           />
+          {data.gatewayProblem && (
+            <p className="mt-4 max-w-2xl rounded border border-red-300 bg-red-50 p-3 text-red-900">
+              {t('gatewayProblem')}
+            </p>
+          )}
           <ul className="mt-4">
             {(
               [
