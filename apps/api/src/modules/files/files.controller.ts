@@ -72,7 +72,7 @@ export class FilesController {
 
   @Get(':id/content')
   @ApiOperation({ summary: 'Open or download a file that I may see' })
-  @ApiProblems(401, 404)
+  @ApiProblems(401, 403, 404)
   async open(
     @CurrentAuth() auth: Auth,
     @Param('id', ParseUUIDPipe) id: string,

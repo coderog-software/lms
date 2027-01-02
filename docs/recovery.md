@@ -97,7 +97,7 @@ A backup from an older version of CodeROG works too. The database is updated at 
 
    ```sh
    ./backup.sh
-   git fetch --tags && git checkout v1.1.0        # the new version
+   git fetch --tags && git checkout v1.2.0        # the new version
    ./setup.sh                                     # adds settings that are new, and changes nothing else
    docker compose up -d --build
    ```

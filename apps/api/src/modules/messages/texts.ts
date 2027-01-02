@@ -54,6 +54,11 @@ const WORDS: Record<Locale, Record<MessageKind, Words>> = {
       'Thank you. {organization} has received {amount} for {student}. The number of the receipt is {number}.',
       '{organization}: we received {amount} for {student}. Receipt {number}.',
     ],
+    card_failed: [
+      'The card for {student} was refused',
+      'We could not take {amount} for the monthly fees of {student} from the card that ends in {card}. Please check the card, save another one, or pay in another way.',
+      '{organization}: the card ending in {card} was refused, {amount} for {student}. {link}',
+    ],
     report_card: [
       'Report card of {student}: {term}',
       'The report card of {student} for {term} is ready.',
@@ -96,6 +101,11 @@ const WORDS: Record<Locale, Record<MessageKind, Words>> = {
       'ඔබගේ ගෙවීම ලැබුණි',
       'ස්තූතියි. {student} සඳහා {amount} {organization} වෙත ලැබුණි. රිසිට්පත් අංකය {number}.',
       '{organization}: {student} සඳහා {amount} ලැබුණි. රිසිට්පත {number}.',
+    ],
+    card_failed: [
+      '{student} සඳහා කාඩ්පත ප්‍රතික්ෂේප විය',
+      '{student} ගේ මාසික ගාස්තු සඳහා {amount} අවසාන අංක {card} වන කාඩ්පතෙන් ලබා ගැනීමට නොහැකි විය. කරුණාකර කාඩ්පත පරීක්ෂා කරන්න, වෙනත් කාඩ්පතක් සුරකින්න, නැතහොත් වෙනත් ක්‍රමයකින් ගෙවන්න.',
+      '{organization}: අවසාන අංක {card} වන කාඩ්පත ප්‍රතික්ෂේප විය, {student} සඳහා {amount}. {link}',
     ],
     report_card: [
       '{student} ගේ ප්‍රගති වාර්තාව: {term}',
@@ -140,6 +150,11 @@ const WORDS: Record<Locale, Record<MessageKind, Words>> = {
       'நன்றி. {student} க்காக {amount} {organization} க்குக் கிடைத்தது. ரசீது எண் {number}.',
       '{organization}: {student} க்காக {amount} கிடைத்தது. ரசீது {number}.',
     ],
+    card_failed: [
+      '{student} க்கான அட்டை நிராகரிக்கப்பட்டது',
+      '{student} இன் மாதாந்திரக் கட்டணத்திற்கான {amount} ஐ {card} என்று முடியும் அட்டையிலிருந்து பெற முடியவில்லை. அட்டையைச் சரிபார்க்கவும், வேறு அட்டையைச் சேமிக்கவும், அல்லது வேறு வழியில் செலுத்தவும்.',
+      '{organization}: {card} என்று முடியும் அட்டை நிராகரிக்கப்பட்டது, {student} க்கான {amount}. {link}',
+    ],
     report_card: [
       '{student} இன் முன்னேற்ற அறிக்கை: {term}',
       '{term} க்கான {student} இன் முன்னேற்ற அறிக்கை தயாராக உள்ளது.',
@@ -182,6 +197,11 @@ const WORDS: Record<Locale, Record<MessageKind, Words>> = {
       'استلمنا دفعتك',
       'شكرًا لك. استلمت {organization} مبلغ {amount} عن {student}. رقم الإيصال {number}.',
       '{organization}: استلمنا {amount} عن {student}. الإيصال {number}.',
+    ],
+    card_failed: [
+      'رُفضت البطاقة الخاصة بالطالب {student}',
+      'لم نتمكن من سحب {amount} للرسوم الشهرية للطالب {student} من البطاقة المنتهية بالأرقام {card}. يرجى التحقق من البطاقة أو حفظ بطاقة أخرى أو الدفع بطريقة أخرى.',
+      '{organization}: رُفضت البطاقة المنتهية بالأرقام {card}، {amount} عن {student}. {link}',
     ],
     report_card: [
       'كشف درجات {student}: {term}',

@@ -1,6 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { FinanceSettings, PayhereInput, PayhereSettings } from '@coderog/contracts';
-import { eq } from 'drizzle-orm';
+import type {
+  FinanceSettings,
+  GatewayCheck,
+  PayhereInput,
+  PayhereSettings,
+} from '@coderog/contracts';
+import { and, eq, ne } from 'drizzle-orm';
 import { APP_CONFIG, type AppConfig } from '../../config/config.js';
 import { financeSettings, gatewayAccounts } from '../../database/schema.js';
 import type { ClientInfo } from '../../http/client-info.js';
@@ -73,13 +78,16 @@ export class FinanceSettingsService {
       sandbox: settings?.sandbox ?? true,
       merchantId: settings?.merchantId ?? '',
       hasSecret: Boolean(row?.secret),
+      appId: settings?.appId ?? '',
+      hasAppSecret: Boolean(row?.apiSecret),
+      problem: row?.problem ?? '',
       domain: new URL(this.address.url('/', this.address.trustedHost(client.host))).hostname,
     };
   }
 
   async updatePayhere(
     auth: Auth,
-    { enabled, merchantSecret, ...settings }: PayhereInput,
+    { enabled, merchantSecret, appSecret, appId, ...rest }: PayhereInput,
     client: ClientInfo,
   ): Promise<PayhereSettings> {
     await this.db.run(async (tx) => {
@@ -88,17 +96,29 @@ export class FinanceSettingsService {
       if (!merchantSecret && !before?.secret && enabled) {
         throw new ProblemException(422, 'secret_required', 'Enter the merchant secret first');
       }
+      const old = before?.settings as unknown as PayhereAccountSettings | undefined;
+      const settings = { ...rest, appId: appId ?? old?.appId ?? '' };
+      if (settings.appId && !appSecret && (!before?.apiSecret || settings.appId !== old?.appId)) {
+        throw new ProblemException(422, 'app_secret_required', 'Enter the App Secret too');
+      }
       const tenantId = currentTenant().id;
       const values = {
         enabled,
         settings,
+        problem: '',
+        ...(!settings.appId
+          ? { apiSecret: null }
+          : appSecret && {
+              apiSecret: seal(Buffer.from(appSecret), this.config.APP_KEY, apiContext(payhere.key)),
+            }),
         ...(merchantSecret && {
           secret: seal(Buffer.from(merchantSecret), this.config.APP_KEY, context(payhere.key)),
         }),
       };
       await tx
         .insert(gatewayAccounts)
-        .values({ tenantId, gateway: payhere.key, ...values })
+        // PostgreSQL also checks the row it does not insert: enabled needs a secret there too.
+        .values({ tenantId, gateway: payhere.key, secret: before?.secret, ...values })
         .onConflictDoUpdate({
           target: [gatewayAccounts.tenantId, gatewayAccounts.gateway],
           set: values,
@@ -107,7 +127,11 @@ export class FinanceSettingsService {
         action: 'finance.gateway_updated',
         actor: actor(auth),
         // Never the secret, only that there is a new one.
-        details: { enabled, sandbox: settings.sandbox, newSecret: Boolean(merchantSecret) },
+        details: {
+          enabled,
+          sandbox: settings.sandbox,
+          newSecret: Boolean(merchantSecret ?? appSecret),
+        },
       });
     });
     return this.payhere(client);
@@ -124,7 +148,41 @@ export class FinanceSettingsService {
       enabled: row.enabled,
       settings: row.settings,
       secret: open(row.secret, this.config.APP_KEY, context(gateway)).toString(),
+      ...(row.apiSecret && {
+        apiSecret: open(row.apiSecret, this.config.APP_KEY, apiContext(gateway)).toString(),
+      }),
     };
+  }
+
+  /** Asks PayHere whether the API key works from this server. */
+  async checkPayhere(): Promise<GatewayCheck> {
+    const account = await this.db.run((tx) => this.account(tx, payhere.key));
+    const automatic = account && payhere.automatic(account);
+    if (!automatic) {
+      throw new ProblemException(
+        422,
+        'app_secret_required',
+        'Save the App ID and App Secret first',
+      );
+    }
+    const problem = (await automatic.check()).slice(0, 300);
+    await this.db.run((tx) => this.setProblem(tx, payhere.key, problem));
+    return { problem };
+  }
+
+  async setProblem(tx: TenantTransaction, gateway: string, problem: string): Promise<void> {
+    await tx
+      .update(gatewayAccounts)
+      .set({ problem: problem.slice(0, 300) })
+      .where(and(eq(gatewayAccounts.gateway, gateway), ne(gatewayAccounts.problem, problem)));
+  }
+
+  async hasProblem(tx: TenantTransaction): Promise<boolean> {
+    const rows = await tx
+      .select({ gateway: gatewayAccounts.gateway })
+      .from(gatewayAccounts)
+      .where(and(eq(gatewayAccounts.enabled, true), ne(gatewayAccounts.problem, '')));
+    return rows.length > 0;
   }
 
   private async row(tx: TenantTransaction, gateway: string) {
@@ -137,3 +195,4 @@ export class FinanceSettingsService {
 }
 
 const context = (gateway: string) => `gateway:${currentTenant().id}:${gateway}`;
+const apiContext = (gateway: string) => `${context(gateway)}:api`;

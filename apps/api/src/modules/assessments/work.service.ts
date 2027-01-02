@@ -2,7 +2,10 @@ import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   GRACE_SECONDS,
   MAX_SUBMISSION_FILES,
+  type AnswerValue,
+  type PaperQuestion,
   type Saved,
+  type Start,
   type Submission,
   type Task,
   type TaskDetail,
@@ -13,31 +16,52 @@ import {
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import {
   answers,
+  assessmentExceptions,
   assessments,
   classes,
   courses,
   enrollments,
+  submissionEvents,
   submissions,
 } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { ClassAccess } from '../classes/index.js';
 import { type FileRules, FileService } from '../files/index.js';
+import { countAttempts } from '../identity/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import {
   AssessmentAccess,
   type AssessmentRow,
+  exceptionOf,
   submissionNotFound,
   type SubmissionRow,
+  withException,
 } from './assessment-access.js';
 import { canStart, endOf, hasClosed, hasOpened, inTime, isLate, showsResults } from './clock.js';
-import { type AnswerRow, fitsQuestion, markAnswer, toPaper } from './marking.js';
-import { Papers } from './papers.js';
+import {
+  type AnswerRow,
+  fitsQuestion,
+  markAnswer,
+  penaltyOf,
+  type Shown,
+  toPaperQuestion,
+} from './marking.js';
+import { draw, Papers, questionCount, questionsOf, toPaper } from './papers.js';
 
-/** Someone else is still working on it, so results that come at the end have to wait. */
-const running = sql<boolean>`(${assessments.showResults} = 'after_due' AND EXISTS (
+/**
+ * Someone else is still working on it, or can still start it, so results that come at the end have to
+ * wait.
+ */
+export const running = sql<boolean>`(${assessments.showResults} = 'after_due' AND (EXISTS (
   SELECT 1 FROM ${submissions} o WHERE o.assessment_id = ${assessments}.id AND o.status = 'active'
-    AND o.ends_at > now() - ${GRACE_SECONDS} * interval '1 second'))`;
+    AND o.ends_at > now() - ${GRACE_SECONDS} * interval '1 second')
+  OR EXISTS (SELECT 1 FROM ${assessmentExceptions} x WHERE x.assessment_id = ${assessments}.id
+    AND x.due_at > now() - ${GRACE_SECONDS} * interval '1 second')
+  OR ${assessments.dueAt} > now()))`;
+/** More would only fill the database. */
+const MAX_EVENTS = 300;
+const CODE_TRIES = { max: 10, minutes: 10 };
 const MAX_TASKS = 200;
 /** The load test shows that one small server can take this many while others save answers. */
 const STARTS_PER_SECOND = 150;
@@ -87,6 +111,7 @@ export class WorkService implements OnModuleInit, FileRules {
       const rows = await tx
         .select({
           row: assessments,
+          exception: assessmentExceptions,
           courseTitle: courses.title,
           className: classes.name,
           running,
@@ -94,6 +119,7 @@ export class WorkService implements OnModuleInit, FileRules {
         .from(assessments)
         .innerJoin(courses, eq(courses.id, assessments.courseId))
         .leftJoin(classes, eq(classes.id, assessments.classId))
+        .leftJoin(assessmentExceptions, exceptionOf(userId))
         .where(
           and(
             this.access.meantFor(userId),
@@ -115,11 +141,12 @@ export class WorkService implements OnModuleInit, FileRules {
                 ),
               ),
             )
+            .orderBy(asc(submissions.number))
         : [];
       const now = new Date();
-      const items = rows.map((found) =>
+      const items = rows.map(({ exception, ...found }) =>
         toTask(
-          found,
+          { ...found, row: withException(found.row, exception) },
           work.filter((one) => one.assessmentId === found.row.id),
           now,
         ),
@@ -135,7 +162,8 @@ export class WorkService implements OnModuleInit, FileRules {
   // --- Doing it -----------------------------------------------------------------------
 
   /** Begins, or goes on with what I began, on this device or another one. */
-  async start(auth: Auth, assessmentId: string): Promise<Submission> {
+  async start(auth: Auth, assessmentId: string, { accessCode }: Start): Promise<Submission> {
+    await this.checkCode(auth, assessmentId, accessCode);
     return this.db.run(async (tx) => {
       const { row } = await this.access.forStudent(tx, auth, assessmentId);
       const work = await this.workOf(tx, auth.userId, row);
@@ -159,6 +187,7 @@ export class WorkService implements OnModuleInit, FileRules {
           number: work.length + 1,
           startedAt: now,
           endsAt: row.kind === 'quiz' ? endOf(row, now) : null,
+          questionIds: row.kind === 'quiz' ? draw(await this.papers.cached(tx, row), work) : null,
         })
         .onConflictDoNothing()
         .returning();
@@ -169,6 +198,32 @@ export class WorkService implements OnModuleInit, FileRules {
     });
   }
 
+  /** In a transaction of its own, so that wrong tries are counted. Going on needs no code. */
+  private async checkCode(auth: Auth, assessmentId: string, given: string): Promise<void> {
+    const check = await this.db.run(async (tx) => {
+      const { row } = await this.access.forStudent(tx, auth, assessmentId);
+      if (row.accessCode === '' || !hasOpened(row, new Date())) return null;
+      const [active] = await tx
+        .select({ id: submissions.id })
+        .from(submissions)
+        .where(
+          and(
+            eq(submissions.assessmentId, assessmentId),
+            eq(submissions.userId, auth.userId),
+            eq(submissions.status, 'active'),
+          ),
+        );
+      const same = (code: string) => code.normalize('NFKC').trim().toLowerCase();
+      if (active || same(given) === same(row.accessCode)) return null;
+      if (given === '') return () => undefined;
+      const key = `exam-code:${assessmentId}:${auth.userId}`;
+      return countAttempts(tx, [{ key, ...CODE_TRIES }], currentTenant().id);
+    });
+    if (!check) return;
+    check();
+    throw new ProblemException(403, 'wrong_access_code', 'This is not the code of the quiz');
+  }
+
   async get(auth: Auth, id: string): Promise<Submission> {
     return this.db.run((tx) => this.show(tx, auth, id));
   }
@@ -177,7 +232,7 @@ export class WorkService implements OnModuleInit, FileRules {
    * Saves answers. During an exam this runs hundreds of times a second, so it does as little as
    * possible. A save that arrives twice or out of order does no harm.
    */
-  async save(auth: Auth, id: string, { answers: given, body }: Work): Promise<Saved> {
+  async save(auth: Auth, id: string, { answers: given, body, events }: Work): Promise<Saved> {
     return this.db.run(async (tx) => {
       const { work, rules } = await this.own(tx, auth, id, given.length > 0 ? 'share' : 'update');
       refuseUnlessOpen(rules, work);
@@ -187,7 +242,7 @@ export class WorkService implements OnModuleInit, FileRules {
         }
       } else if (given.length > 0) {
         const paper = new Map(
-          (await this.papers.cached(tx, rules)).map((question) => [question.id, question]),
+          questionsOf(await this.papers.cached(tx, rules), work).map((one) => [one.id, one]),
         );
         const now = Date.now();
         const latest = new Map(
@@ -196,7 +251,7 @@ export class WorkService implements OnModuleInit, FileRules {
         const rows = [...latest.values()].map(({ questionId, value, at }) => {
           const question = paper.get(questionId);
           if (!question || !fitsQuestion(question, value)) {
-            throw new ProblemException(422, 'wrong_answer_kind', 'This is not an answer to it');
+            throw wrongKind();
           }
           return {
             tenantId: currentTenant().id,
@@ -205,7 +260,7 @@ export class WorkService implements OnModuleInit, FileRules {
             value,
             // A clock that is ahead must not block answers from another device.
             givenAt: Math.min(at, now),
-            points: markAnswer(question, value),
+            points: markAnswer(question, value, id),
           };
         });
         await tx
@@ -220,14 +275,82 @@ export class WorkService implements OnModuleInit, FileRules {
               markedBy: null,
               feedback: '',
             },
-            setWhere: sql`${answers.givenAt} < excluded.given_at`,
+            setWhere: sql`${answers.givenAt} < excluded.given_at AND NOT ${answers.checked}`,
           });
+      }
+      if (rules.watch && rules.kind === 'quiz' && events.length > 0) {
+        await this.keepEvents(tx, id, events);
       }
       return {
         serverTime: new Date().toISOString(),
         endsAt: work.endsAt?.toISOString() ?? null,
       };
     });
+  }
+
+  /** Practice: shows whether an answer is right. It stays as it is from then on. */
+  async check(
+    auth: Auth,
+    id: string,
+    questionId: string,
+    value: AnswerValue,
+  ): Promise<PaperQuestion> {
+    return this.db.run(async (tx) => {
+      const { work, rules } = await this.own(tx, auth, id, 'update');
+      if (rules.kind !== 'quiz' || rules.mode !== 'practice') {
+        throw new ProblemException(409, 'not_practice', 'Answers are only shown at the end');
+      }
+      refuseUnlessOpen(rules, work);
+      const question = questionsOf(await this.papers.cached(tx, rules), work).find(
+        (one) => one.id === questionId,
+      );
+      if (!question || !fitsQuestion(question, value)) throw wrongKind();
+      const row = {
+        value,
+        givenAt: Date.now(),
+        points: markAnswer(question, value, id),
+        checked: true,
+      };
+      await tx
+        .insert(answers)
+        .values({ tenantId: currentTenant().id, submissionId: id, questionId, ...row })
+        .onConflictDoUpdate({
+          target: [answers.tenantId, answers.submissionId, answers.questionId],
+          set: { ...row, markedBy: null, feedback: '' },
+          // The first check counts, also when the button is pressed twice.
+          setWhere: sql`NOT ${answers.checked}`,
+        });
+      return toPaperQuestion(question, (await answersOf(tx, id)).get(questionId), {
+        seed: id,
+        shuffle: rules.shuffle,
+        show: 'solutions',
+      });
+    });
+  }
+
+  private async keepEvents(
+    tx: TenantTransaction,
+    id: string,
+    events: Work['events'],
+  ): Promise<void> {
+    const [found] = await tx
+      .select({ total: sql<number>`count(*)::int` })
+      .from(submissionEvents)
+      .where(eq(submissionEvents.submissionId, id));
+    if (found!.total >= MAX_EVENTS) return;
+    await tx
+      .insert(submissionEvents)
+      .values(
+        events.map(({ at, kind, seconds }) => ({
+          tenantId: currentTenant().id,
+          submissionId: id,
+          at: Math.min(at, Date.now()),
+          kind,
+          seconds,
+        })),
+      )
+      // The answer to the first try may have been lost.
+      .onConflictDoNothing();
   }
 
   /** Doing it twice is not an error: the answer to the first time may have been lost. */
@@ -286,11 +409,12 @@ export class WorkService implements OnModuleInit, FileRules {
       .where(and(eq(submissions.id, id), eq(submissions.userId, auth.userId)))
       .for(lock);
     if (!work) throw submissionNotFound();
-    const [rules] = await tx
-      .select()
+    const [found] = await tx
+      .select({ rules: assessments, exception: assessmentExceptions })
       .from(assessments)
+      .leftJoin(assessmentExceptions, exceptionOf(auth.userId))
       .where(eq(assessments.id, work.assessmentId));
-    return { work, rules: rules! };
+    return { work, rules: withException(found!.rules, found!.exception) };
   }
 
   /** All attempts of one student. An attempt whose time is over is handed in first. */
@@ -320,12 +444,20 @@ export class WorkService implements OnModuleInit, FileRules {
     const isRunning = await this.isRunning(tx, row);
     const visible = showsResults(row, isRunning, now);
     const open = hasOpened(row, now);
+    const paper =
+      row.kind === 'quiz' ? await this.papers.cached(tx, row) : { sections: [], questions: [] };
     return {
       ...toTask({ ...found, running: isRunning }, work, now),
       // What an exam is about stays unknown until it opens.
       body: open ? row.body : '',
       files: open ? await this.files.list(tx, 'assessment', id) : [],
-      questionCount: row.kind === 'quiz' ? (await this.papers.cached(tx, row)).length : 0,
+      questionCount: questionCount(paper),
+      mode: row.mode,
+      needsCode: row.accessCode !== '',
+      watch: row.watch,
+      gradeFrom: row.gradeFrom,
+      passPercent: row.passPercent,
+      hasPenalty: paper.questions.some((question) => penaltyOf(question) > 0),
       acceptLate: row.acceptLate,
       maxAttempts: row.kind === 'quiz' ? row.maxAttempts : 1,
       showResults: row.showResults,
@@ -366,17 +498,20 @@ export class WorkService implements OnModuleInit, FileRules {
       one.status !== 'active' && showsResults(row, await this.isRunning(tx, row), now);
     // The right answers wait until I cannot try again.
     const solutions = visible && row.showAnswers && !canStart(row, work, now) && !isBusy(work);
-    const questions =
+    const paper =
       row.kind === 'quiz' && (one.status === 'active' || visible)
-        ? toPaper(await this.papers.cached(tx, row), given ?? (await answersOf(tx, id)), {
-            seed: row.shuffle ? id : null,
-            show: !visible ? 'nothing' : solutions ? 'solutions' : 'points',
-          })
-        : [];
+        ? await this.papers.cached(tx, row)
+        : null;
+    // In practice, each answer that was checked shows its solution at once.
+    const show = (answer: AnswerRow | undefined): Shown =>
+      solutions || answer?.checked ? 'solutions' : visible ? 'points' : 'nothing';
     return {
       ...toSubmission(row, one, visible, now),
       files: row.kind === 'assignment' ? await this.files.list(tx, 'submission', id) : [],
-      questions,
+      sections: (paper?.sections ?? []).map(({ id, title, body }) => ({ id, title, body })),
+      questions: paper
+        ? toPaper(paper, one, given ?? (await answersOf(tx, id)), { shuffle: row.shuffle, show })
+        : [],
     };
   }
 
@@ -418,6 +553,10 @@ export function toSubmission(row: AssessmentRow, one: SubmissionRow, visible: bo
     startedAt: one.startedAt.toISOString(),
     body: one.body,
     maxPoints: row.maxPoints,
+    mode: row.mode,
+    oneAtATime: row.oneAtATime,
+    watch: row.watch && row.kind === 'quiz',
+    passPercent: row.passPercent,
     feedback: marked ? one.feedback : '',
     serverTime: now.toISOString(),
   };
@@ -434,6 +573,21 @@ export function toAttempt(row: AssessmentRow, one: SubmissionRow, visible: boole
     late: isLate(row, one),
     points: one.status === 'marked' && visible ? one.points : null,
   };
+}
+
+/** The result that counts. `points`: of the marked attempts, the first one first. */
+function resultFrom(which: AssessmentRow['gradeFrom'], points: number[]): number | null {
+  if (points.length === 0) return null;
+  switch (which) {
+    case 'best':
+      return Math.max(...points);
+    case 'first':
+      return points[0]!;
+    case 'last':
+      return points.at(-1)!;
+    case 'average':
+      return Math.round((points.reduce((sum, one) => sum + one, 0) / points.length) * 100) / 100;
+  }
 }
 
 function toTask(
@@ -457,7 +611,7 @@ function toTask(
     dueAt: row.dueAt?.toISOString() ?? null,
     timeLimitMinutes: row.kind === 'quiz' ? row.timeLimitMinutes : null,
     state: stateOf(row, work, points.length === work.length, now),
-    points: points.length > 0 ? Math.max(...points) : null,
+    points: resultFrom(row.gradeFrom, points),
     maxPoints: row.maxPoints,
   };
 }
@@ -484,6 +638,8 @@ function refuseUnlessOpen(rules: AssessmentRow, work: SubmissionRow): void {
   if (!inTime(rules, work, new Date())) throw timeOver();
 }
 
+const wrongKind = () =>
+  new ProblemException(422, 'wrong_answer_kind', 'This is not an answer to it');
 const timeOver = () => new ProblemException(409, 'time_over', 'The time for this is over');
 const notActive = () =>
   new ProblemException(409, 'handed_in_already', 'This has been handed in already');

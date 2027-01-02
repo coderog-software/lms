@@ -2,7 +2,7 @@ import type { FileInfo } from '@coderog/contracts';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-const fileUrl = (id: string) => `/api/v1/files/${id}/content`;
+export const fileUrl = (id: string) => `/api/v1/files/${id}/content`;
 
 export function useFileSize(): (bytes: number) => string {
   const { i18n } = useTranslation();

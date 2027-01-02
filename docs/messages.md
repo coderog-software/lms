@@ -11,6 +11,7 @@ administrators set this up under **Messages**.
 | New invoice              | The student and their parents | At once                                                                        |
 | Reminder to pay          | The student and their parents | 3 days before the last day, after it, and a week later, between 9:00 and 18:00 |
 | Payment received         | The student and their parents | At once                                                                        |
+| A saved card was refused | The student and their parents | At once                                                                        |
 | Report card, certificate | The student and their parents | When it is published or given                                                  |
 
 Under **Settings** you choose which of these go out, and how. Under **Message texts** you can write your

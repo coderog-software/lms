@@ -1,7 +1,7 @@
 import type { Saved, Work } from '@coderog/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../src/api';
-import { AnswerSaver, countdown, type SaveState } from '../src/exam';
+import { AnswerSaver, countdown, isAnswered, type SaveState } from '../src/exam';
 
 /** A server that keeps the newest answers, as the real one does. */
 class Server {
@@ -176,6 +176,63 @@ describe('AnswerSaver', () => {
     await saver.flush();
     expect(server.value('1')).toBe('a');
   });
+});
+
+describe('AnswerSaver, for a quiz that watches', () => {
+  const open = (storage: ReturnType<typeof memory>, sent: Work[], now: () => number) =>
+    new AnswerSaver({
+      id: 'attempt',
+      send: (work) => {
+        sent.push(work);
+        return Promise.resolve({ serverTime: new Date().toISOString(), endsAt: null });
+      },
+      onState: () => undefined,
+      storage,
+      now,
+    });
+
+  it('notes how long someone was away, also when the page was closed', async () => {
+    const storage = memory();
+    const sent: Work[] = [];
+    let now = 1000;
+    const first = open(storage, sent, () => now);
+    first.leave();
+    now = 2000;
+    // Too short: this is how loading the page again looks.
+    first.back();
+    now = 5000;
+    first.leave();
+    now = 65_000;
+    const second = open(storage, sent, () => now);
+    second.resume();
+    second.note('copied');
+    await second.flush();
+    expect(sent.flatMap(({ events }) => events)).toEqual([
+      { kind: 'left', at: 5000, seconds: 60 },
+      { kind: 'copied', at: 65_000, seconds: 0 },
+    ]);
+    expect(storage.items.size).toBe(0);
+  });
+
+  it('sends many events in parts', async () => {
+    const sent: Work[] = [];
+    const saver = open(memory(), sent, () => 1);
+    for (let i = 0; i < 120; i++) saver.note('pasted');
+    await saver.flush();
+    expect(sent.map(({ events }) => events.length)).toEqual([50, 50, 20]);
+  });
+});
+
+describe('isAnswered', () => {
+  it.each([
+    [null, false],
+    [' ', false],
+    [[], false],
+    [{ '1': '' }, false],
+    [false, true],
+    ['a', true],
+    [{ '1': '', '2': 'x' }, true],
+  ])('%j is %s', (value, expected) => expect(isAnswered(value)).toBe(expected));
 });
 
 describe('countdown', () => {

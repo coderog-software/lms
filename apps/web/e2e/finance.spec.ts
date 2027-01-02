@@ -20,9 +20,9 @@ const check = async (page: Page) => {
 };
 const md5 = (text: string) => createHash('md5').update(text).digest('hex').toUpperCase();
 
-async function person(browser: Browser, name: string): Promise<Page> {
+async function person(browser: Browser, name: string, site = TUTOR): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
-  await signIn(page, TUTOR, name);
+  await signIn(page, site, name);
   await expect(page.getByRole('navigation').first()).toBeVisible();
   return page;
 }
@@ -36,7 +36,13 @@ async function openFinance(page: Page, part: string) {
 }
 
 /** What PayHere sends to the server after a payment. */
-async function notify(page: Page, order: URLSearchParams, statusCode: string, paymentId: string) {
+async function notify(
+  page: Page,
+  order: URLSearchParams,
+  statusCode: string,
+  paymentId: string,
+  { path = '', fields = {} }: { path?: string; fields?: Record<string, string> } = {},
+) {
   const [orderId, amount, currency] = ['order_id', 'amount', 'currency'].map((name) =>
     order.get(name)!,
   ) as [string, string, string];
@@ -48,17 +54,18 @@ async function notify(page: Page, order: URLSearchParams, statusCode: string, pa
     payhere_currency: currency,
     status_code: statusCode,
     md5sig: md5(MERCHANT + orderId + amount + currency + statusCode + md5(SECRET)),
+    ...fields,
   }).toString();
   const status = await page.evaluate(
-    async (text) =>
+    async ({ path, body }) =>
       (
-        await fetch('/api/v1/payments/notify/payhere', {
+        await fetch(`/api/v1/payments/notify/payhere${path}`, {
           method: 'POST',
           headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: text,
+          body,
         })
       ).status,
-    body,
+    { path, body },
   );
   expect(status).toBe(200);
 }
@@ -200,6 +207,110 @@ test('a fee is paid with a coupon, a bank slip, online and in the office', async
   await expect(owner.getByRole('region', { name: 'Invoice' })).toContainText('Paid');
 });
 
+/** Prepares something through the API, as the person who is signed in on this page. */
+const send = <T>(page: Page, method: string, path: string, body?: object) =>
+  page.evaluate(
+    async ([method, path, body]) => {
+      const response = await fetch(`/api/v1${path}`, {
+        method,
+        ...(body && {
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body),
+        }),
+      });
+      if (!response.ok) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+      const text = await response.text();
+      return (text ? JSON.parse(text) : null) as T;
+    },
+    [method, path, body] as const,
+  );
+
+test('lessons stay closed until the fee is paid, or until the office gives more time', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const owner = await person(browser, 'owner');
+  // A course of its own, so that no other test finds its lessons closed.
+  const name = unique('Paid course');
+  const { id } = await send<{ id: string }>(owner, 'POST', '/courses', { title: name });
+  const { modules } = await send<{ modules: { id: string }[] }>(
+    owner,
+    'POST',
+    `/courses/${id}/modules`,
+    { title: 'Part 1' },
+  );
+  const lesson = await send<{ id: string }>(owner, 'POST', `/courses/${id}/lessons`, {
+    moduleId: modules[0]!.id,
+    title: 'Triangles',
+  });
+  await send(owner, 'PATCH', `/lessons/${lesson.id}`, { body: 'Three sides', published: true });
+  await send(owner, 'PATCH', `/courses/${id}`, { status: 'published' });
+  const { items } = await send<{ items: { id: string; displayName: string }[] }>(
+    owner,
+    'GET',
+    `/courses/${id}/candidates?kind=student&search=Tharushi`,
+  );
+  await send(owner, 'POST', `/courses/${id}/students`, { userIds: [items[0]!.id] });
+
+  await owner.goto(`${TUTOR}/finance/fees/new`);
+  await owner.getByLabel('Title').fill(name);
+  await owner.getByRole('button', { name: 'Search' }).click();
+  await owner.getByRole('button', { name }).click();
+  await owner.getByLabel('Name', { exact: true }).fill(name);
+  await owner.getByLabel('How often').selectOption({ label: 'Once' });
+  await owner.getByLabel('Amount (LKR)').fill('500');
+  await owner.getByLabel('Lessons').selectOption({ label: 'Closed until this fee is paid' });
+  await check(owner);
+  await owner.getByRole('button', { name: 'Add a fee' }).click();
+  await expect(owner.getByRole('listitem').filter({ hasText: name })).toContainText(
+    'Lessons: Closed until this fee is paid',
+  );
+
+  const student = await person(browser, 'student');
+  const notice = student.getByRole('region', { name: 'Lessons closed until the fees are paid' });
+  await expect(async () => {
+    await student.goto(`${TUTOR}/learn/${id}`);
+    await expect(notice).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 30_000 });
+  const main = student.getByRole('main');
+  await expect(main).toContainText('Triangles');
+  await expect(main.getByRole('link', { name: 'Triangles' })).toHaveCount(0);
+  await check(student);
+  await student.goto(`${TUTOR}/learn/lessons/${lesson.id}`);
+  await expect(student.getByRole('alert')).toContainText('closed until the fees are paid');
+  await expect(main.getByRole('link', { name: 'Pay fees' })).toBeVisible();
+  await check(student);
+
+  // More time opens them, and without it they are closed again.
+  await owner.goto(`${TUTOR}/finance/students/${items[0]!.id}`);
+  const more = owner.getByRole('region', { name: 'More time to pay' });
+  const day = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+  await more.getByLabel('Last day').fill(day);
+  await more.getByLabel('Reason').fill('Pays on Friday');
+  await more.getByRole('button', { name: 'Save' }).click();
+  await expect(more).toContainText('Until');
+  await check(owner);
+  await student.reload();
+  await expect(main).toContainText('Three sides');
+  await more.getByRole('button', { name: 'End the extra time' }).click();
+  await more.getByRole('group').getByRole('button', { name: 'End the extra time' }).click();
+  await expect(more).not.toContainText('Until');
+
+  await student.goto(`${TUTOR}/learn/${id}`);
+  await notice.getByRole('link', { name: 'Pay' }).click();
+  await expect(title(student)).toHaveText('Pay fees');
+  await expect(main).toContainText(name);
+  const invoiceId = new URL(student.url()).searchParams.get('invoices')!;
+  await owner.goto(`${TUTOR}/finance/invoices/${invoiceId}`);
+  const cash = owner.getByRole('region', { name: 'Record a payment' });
+  await cash.getByRole('button', { name: 'Record a payment' }).click();
+  await expect(cash).toHaveCount(0);
+  await student.goto(`${TUTOR}/learn/${id}`);
+  await main.getByRole('link', { name: 'Triangles' }).click();
+  await expect(main).toContainText('Three sides');
+  await expect(notice).toHaveCount(0);
+});
+
 test('the office writes an invoice and cancels it', async ({ page }) => {
   await signIn(page, NETWORK, 'accountant');
   await page.getByRole('link', { name: 'Finance', exact: true }).click();
@@ -222,6 +333,66 @@ test('the office writes an invoice and cancels it', async ({ page }) => {
   await cancel.getByRole('button', { name: 'Cancel this invoice' }).click();
   await cancel.getByRole('group').getByRole('button', { name: 'Cancel this invoice' }).click();
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+});
+
+test('a parent saves a card, and the office stops it', async ({ browser }, { project }) => {
+  // One student has one card, so two of these at the same time would disturb each other.
+  test.skip(project.name !== 'phone');
+  const [owner, parent] = [
+    await person(browser, 'owner', NETWORK),
+    await person(browser, 'parent', NETWORK),
+  ];
+  await openFinance(owner, 'Settings');
+  const payhere = owner.getByRole('region', { name: 'Online payment with PayHere' });
+  await payhere.getByLabel('Take online payments').check();
+  await payhere.getByLabel('Test mode').check();
+  await payhere.getByLabel('Merchant ID').fill(MERCHANT);
+  await payhere.getByLabel('Merchant secret').fill(SECRET);
+  await payhere.getByLabel('App ID').fill('not-a-real-app');
+  await payhere.getByLabel('App Secret').fill('not a real app secret');
+  await payhere.getByRole('button', { name: 'Save' }).click();
+  await expect(payhere.getByText('Saved.', { exact: true })).toBeVisible();
+  await expect(payhere.getByRole('button', { name: 'Test the API key' })).toBeVisible();
+  await check(owner);
+
+  await parent.goto(`${NETWORK}/fees`);
+  const card = parent.getByRole('region', { name: 'Automatic payment' }).first();
+  await card.getByRole('link', { name: 'Save a card' }).click();
+  await expect(parent.getByText('You can stop at any time')).toBeVisible();
+  await check(parent);
+  let order = new URLSearchParams();
+  await parent.route('https://sandbox.payhere.lk/**', async (route) => {
+    order = new URLSearchParams(route.request().postData() ?? '');
+    await route.fulfill({ contentType: 'text/html', body: '<h1>Card page</h1>' });
+  });
+  await parent.getByLabel('Last name').fill('Parent');
+  await parent.getByLabel('Email address').fill('payer@example.com');
+  await parent.getByLabel('Phone number').fill('0770000000');
+  await parent.getByLabel('Street and number').fill('1 Main Street');
+  await parent.getByLabel('City').fill('Galle');
+  await parent.getByLabel('Country').selectOption({ label: 'Sri Lanka' });
+  await parent.getByRole('button', { name: 'Agree and enter the card' }).click();
+  await expect(title(parent)).toHaveText('Card page');
+
+  await parent.goto(order.get('return_url')!);
+  await expect(card.getByText('We are waiting for the payment service.')).toBeVisible();
+  await notify(owner, new URLSearchParams([...order, ['amount', '10.00']]), '2', '1', {
+    path: '/cards',
+    fields: { customer_token: 'a-token', method: 'VISA', card_no: '************4564' },
+  });
+  await expect(card.getByText('Monthly fees are paid from VISA ending in 4564.')).toBeVisible();
+  await check(parent);
+
+  await owner.getByRole('link', { name: 'Finance', exact: true }).click();
+  await owner.getByRole('link', { name: 'Oliver Brown' }).click();
+  const office = owner.getByRole('region', { name: 'Automatic payment' });
+  await expect(office).toContainText('4564');
+  await check(owner);
+  await office.getByRole('button', { name: 'Stop automatic payment' }).click();
+  await office.getByRole('group').getByRole('button', { name: 'Stop automatic payment' }).click();
+  await expect(office).toHaveCount(0);
+  await parent.reload();
+  await expect(card.getByText('Automatic payment is off.')).toBeVisible();
 });
 
 test('every finance screen is accessible and fits, in English and Arabic', async ({

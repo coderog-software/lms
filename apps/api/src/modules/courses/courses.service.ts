@@ -20,6 +20,7 @@ import {
   courseTeachers,
   enrollments,
   lessons,
+  questions,
   orgUnits,
   users,
 } from '../../database/schema.js';
@@ -206,6 +207,8 @@ export class CoursesService {
         'assessment',
         tasks.map((task) => task.id),
       );
+      await tx.delete(questions).where(eq(questions.courseId, id));
+      await this.files.deleteOf(tx, 'course', [id]);
       await tx.delete(courses).where(eq(courses.id, id));
       await this.record(tx, auth, client, 'course.deleted', course);
     });

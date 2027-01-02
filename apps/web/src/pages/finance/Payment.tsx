@@ -10,13 +10,14 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfirmButton,
   ErrorMessage,
   Field,
   Form,
   LoadState,
   Page,
 } from '../../components/ui';
-import { useAction, useLoad } from '../../hooks';
+import { useAction, useDateTime, useLoad } from '../../hooks';
 
 /** A payment for the office. */
 export default function Payment() {
@@ -43,7 +44,8 @@ export default function Payment() {
         <div className="print:hidden">
           {data.status === 'review' && <Check {...props} />}
           {data.available > 0 && <UseCredit key={`use${data.available}`} {...props} />}
-          {data.status === 'succeeded' && data.refunded < data.amount && (
+          {data.openRefund && <OpenRefund {...props} />}
+          {data.status === 'succeeded' && !data.openRefund && data.refunded < data.amount && (
             <Refund key={`refund${data.refunded}`} {...props} />
           )}
         </div>
@@ -148,24 +150,40 @@ function UseCredit({ payment, onChange }: Props) {
 
 function Refund({ payment, onChange }: Props) {
   const { t } = useTranslation();
-  const [amount, setAmount] = useState('');
+  const { refundService } = payment;
+  const [amount, setAmount] = useState(
+    refundService ? toDecimal(payment.amount - payment.refunded, payment.currency) : '',
+  );
   const [reason, setReason] = useState('');
   const [owesAgain, setOwesAgain] = useState(false);
+  const [online, setOnline] = useState(refundService !== null);
   const { run, ...state } = useAction(async () => {
     onChange(
       await api<PaymentDetail>('POST', `/payments/${payment.id}/refunds`, {
         amount: readAmount(amount, payment.currency),
         reason,
         owesAgain,
+        online,
       }),
     );
   });
+  const hint = online
+    ? 'refundNowHint'
+    : payment.method === 'online'
+      ? 'refundOnlineHint'
+      : 'refundHint';
+  const action = t(online ? 'refundNow' : 'recordRefund');
   return (
-    <Card title={t('recordRefund')}>
-      <p className="text-slate-700">
-        {t(payment.method === 'online' ? 'refundOnlineHint' : 'refundHint')}
-      </p>
-      <Form onSubmit={() => void run()} submit={t('recordRefund')} {...state}>
+    <Card title={action}>
+      {refundService && (
+        <Checkbox
+          label={t('refundThrough', { name: refundService })}
+          checked={online}
+          onChange={(event) => setOnline(event.target.checked)}
+        />
+      )}
+      <p className="text-slate-700">{t(hint, { name: refundService })}</p>
+      <Form onSubmit={() => void run()} submit={action} {...state}>
         <AmountField
           label={t('amount')}
           currency={payment.currency}
@@ -188,6 +206,41 @@ function Refund({ payment, onChange }: Props) {
           />
         </div>
       </Form>
+    </Card>
+  );
+}
+
+/** The payment service did not answer, so someone has to look there. */
+function OpenRefund({ payment, onChange }: Props) {
+  const { t } = useTranslation();
+  const money = useMoney();
+  const dateTime = useDateTime();
+  const open = payment.openRefund!;
+  const decide = useAction(async (paidBack: boolean) => {
+    onChange(
+      await api<PaymentDetail>('POST', `/payments/${payment.id}/refund-decision`, { paidBack }),
+    );
+  });
+  return (
+    <Card title={t('refundOpen')}>
+      <p>
+        <bdi>{money(open.amount, payment.currency)}</bdi> · {dateTime(open.createdAt)} ·{' '}
+        <bdi>{open.reason}</bdi>
+      </p>
+      <p className="mt-2 text-slate-700">{t('refundOpenHint')}</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <ConfirmButton
+          label={t('refundWasMade')}
+          busy={decide.busy}
+          onConfirm={() => void decide.run(true)}
+        />
+        <ConfirmButton
+          label={t('refundWasNotMade')}
+          busy={decide.busy}
+          onConfirm={() => void decide.run(false)}
+        />
+      </div>
+      <ErrorMessage error={decide.error} />
     </Card>
   );
 }

@@ -20,6 +20,7 @@ import {
   invoiceLines,
   invoices,
   paymentAllocations,
+  paymentExtensions,
   payments,
   scholarships,
   users,
@@ -35,6 +36,7 @@ import { countAttempts } from '../identity/index.js';
 import { Messages } from '../messages/index.js';
 import { PlanReader } from '../plans/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
+import { Cards } from './cards.service.js';
 import { canUseCoupon, DiscountsService } from './discounts.service.js';
 import { FeesService } from './fees.service.js';
 import {
@@ -61,6 +63,7 @@ export class InvoicesService {
     @Inject(DiscountsService) private readonly discounts: DiscountsService,
     @Inject(FeesService) private readonly fees: FeesService,
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
+    @Inject(Cards) private readonly cards: Cards,
     @Inject(Messages) private readonly messages: Messages,
     @Inject(PlanReader) private readonly plans: PlanReader,
     @Inject(AuditService) private readonly audit: AuditService,
@@ -115,6 +118,7 @@ export class InvoicesService {
         overdueInvoices: open.reduce((sum, { count }) => sum + count, 0),
         slipsToCheck: slips!.total,
         creditPayments: credit!.total,
+        gatewayProblem: await this.settings.hasProblem(tx),
       };
     });
   }
@@ -142,6 +146,15 @@ export class InvoicesService {
         .select()
         .from(scholarships)
         .where(eq(scholarships.studentId, id));
+      const [extension] = await tx
+        .select({ endsOn: paymentExtensions.endsOn, reason: paymentExtensions.reason })
+        .from(paymentExtensions)
+        .where(
+          and(
+            eq(paymentExtensions.studentId, id),
+            gte(paymentExtensions.endsOn, await this.access.today(tx)),
+          ),
+        );
       const open = await tx
         .select({ currency: invoices.currency, amount: dueSum })
         .from(invoices)
@@ -177,8 +190,10 @@ export class InvoicesService {
               endsOn: scholarship.endsOn,
             }
           : null,
+        extension: extension ?? null,
         due: toSums(open),
         credit: toSums(credit),
+        card: await this.cards.of(tx, id),
       };
     });
   }

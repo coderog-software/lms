@@ -11,9 +11,15 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  type CheckAnswer,
+  checkAnswerSchema,
   fileUploadSchema,
   newFileSchema,
+  type PaperQuestion,
+  paperQuestionSchema,
   savedSchema,
+  type Start,
+  startSchema,
   submissionSchema,
   taskDetailSchema,
   taskListQuerySchema,
@@ -74,10 +80,15 @@ export class WorkController {
   @Post('assessments/:id/submissions')
   @HttpCode(200)
   @ApiOperation({ summary: 'Begin, or go on with what I began on any device' })
+  @ApiInput(startSchema)
   @ApiResult(submissionSchema)
-  @ApiProblems(401, 404, 409)
-  start(@CurrentAuth() auth: Auth, @Param('id', ParseUUIDPipe) id: string): Promise<Submission> {
-    return this.work.start(auth, id);
+  @ApiProblems(400, 401, 403, 404, 409, 429)
+  start(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @ValidBody(startSchema) input: Start,
+  ): Promise<Submission> {
+    return this.work.start(auth, id, input);
   }
 
   @Get('submissions/:id')
@@ -101,6 +112,21 @@ export class WorkController {
     @ValidBody(workSchema) input: Work,
   ): Promise<Saved> {
     return this.work.save(auth, id, input);
+  }
+
+  @Post('submissions/:id/questions/:questionId/check')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Practice: give an answer for good, and see whether it is right' })
+  @ApiInput(checkAnswerSchema)
+  @ApiResult(paperQuestionSchema)
+  @ApiProblems(400, 401, 404, 409, 422)
+  check(
+    @CurrentAuth() auth: Auth,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @ValidBody(checkAnswerSchema) { value }: CheckAnswer,
+  ): Promise<PaperQuestion> {
+    return this.work.check(auth, id, questionId, value);
   }
 
   @Post('submissions/:id/files')

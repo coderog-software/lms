@@ -275,6 +275,7 @@ function toFee({
     startsOn: row.startsOn,
     endsOn: row.endsOn,
     active: row.active,
+    lessonLock: row.lessonLock,
   };
 }
 

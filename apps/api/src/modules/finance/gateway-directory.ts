@@ -1,8 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Account, Plugin } from '@coderog/plugin-sdk';
 import { Integrations, PluginRegistry } from '../integrations/index.js';
+import { PlanReader } from '../plans/index.js';
 import type { TenantTransaction } from '../tenancy/index.js';
 import {
+  type AutomaticGateway,
   type CheckoutRequest,
   type GatewayAccount,
   type GatewayMessage,
@@ -23,6 +25,8 @@ export interface OpenGateway {
   ): Promise<{ url: string; fields: Record<string, string> | null }>;
   /** Null when the message does not come from the service, or makes no sense. */
   read(notice: GatewayNotice): Promise<GatewayMessage | null>;
+  /** Saved cards and refunds. Null when the service cannot do it, or nobody has set it up. */
+  automatic: AutomaticGateway | null;
 }
 
 /** PayHere and the payment services of plugins, which all work the same way from here on. */
@@ -32,9 +36,16 @@ export class GatewayDirectory {
     @Inject(FinanceSettingsService) private readonly settings: FinanceSettingsService,
     @Inject(Integrations) private readonly integrations: Integrations,
     @Inject(PluginRegistry) private readonly registry: PluginRegistry,
+    @Inject(PlanReader) private readonly plans: PlanReader,
   ) {}
 
-  async enabled(tx: TenantTransaction): Promise<OpenGateway[]> {
+  /** What can be used at the moment, also according to the plan of the organization. */
+  async available(tx: TenantTransaction): Promise<OpenGateway[]> {
+    const { missingFeatures } = await this.plans.read(tx);
+    return missingFeatures.includes('online_payments') ? [] : this.enabled(tx);
+  }
+
+  private async enabled(tx: TenantTransaction): Promise<OpenGateway[]> {
     const own = await this.settings.account(tx, payhere.key);
     const plugins = await this.integrations.enabledWith(tx, 'payments');
     return [
@@ -56,6 +67,11 @@ export class GatewayDirectory {
     return found?.plugin.payments ? this.openPlugin(found) : null;
   }
 
+  /** Keeps why the service refused our account, for the office. Empty: it works. */
+  report(tx: TenantTransaction, key: string, problem: string): Promise<void> {
+    return this.settings.setProblem(tx, key, problem);
+  }
+
   private openPlugin({ plugin, account }: { plugin: Plugin; account: Account }): OpenGateway {
     const { key, name } = plugin;
     const payments = plugin.payments!;
@@ -64,6 +80,7 @@ export class GatewayDirectory {
       name,
       currencies: payments.currencies,
       sandbox: payments.sandbox?.(account) ?? false,
+      automatic: null,
       checkout: (request) =>
         this.integrations.call(key, async () => {
           const { url, fields } = await payments.checkout(account, request);
@@ -86,6 +103,7 @@ const openPayhere = (account: GatewayAccount): OpenGateway => ({
   name: 'PayHere',
   currencies: payhere.currencies,
   sandbox: (account.settings as unknown as PayhereAccountSettings).sandbox,
+  automatic: payhere.automatic(account),
   checkout: (request) => Promise.resolve(payhere.checkout(request, account)),
   read: ({ body }) => Promise.resolve(payhere.read(body, account)),
 });

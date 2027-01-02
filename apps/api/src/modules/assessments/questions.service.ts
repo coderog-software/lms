@@ -1,24 +1,28 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  AssessmentDetail,
-  NewQuizQuestion,
-  Question,
-  QuestionInput,
-  QuestionList,
-  QuestionListQuery,
+import {
+  type AssessmentDetail,
+  type FromBank,
+  MAX_QUIZ_QUESTIONS,
+  type NewQuizQuestion,
+  type NewQuizQuestions,
+  type Question,
+  type QuestionInput,
+  type QuestionList,
+  type QuestionListQuery,
+  type TopicList,
 } from '@coderog/contracts';
-import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
-import { answers, assessments, questions, submissions } from '../../database/schema.js';
+import { and, asc, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
+import { assessments, files, questions, quizSections } from '../../database/schema.js';
 import { ProblemException } from '../../http/problem.js';
 import type { Auth } from '../access/index.js';
 import { CourseAccess } from '../courses/index.js';
 import { currentTenant, TenantDb, type TenantTransaction } from '../tenancy/index.js';
 import { AssessmentAccess, type AssessmentRow } from './assessment-access.js';
-import { AssessmentsService, isStarted } from './assessments.service.js';
-import { markAnswer, type QuestionRow, sameShape, toColumns, toInput } from './marking.js';
-import { Papers } from './papers.js';
+import { AssessmentsService, isStarted, refuseUnlessReady } from './assessments.service.js';
+import { checkFormula, type QuestionColumns, sameShape, toColumns, toInput } from './marking.js';
+import { type Paper, Papers } from './papers.js';
 
-const MAX_QUESTIONS = 200;
+type StoredQuestion = typeof questions.$inferSelect;
 
 /**
  * Questions of quizzes, and the question bank of each course. A quiz has copies of its own. Once a
@@ -39,7 +43,7 @@ export class QuestionsService {
   async bank(
     auth: Auth,
     courseId: string,
-    { search, cursor, limit }: QuestionListQuery,
+    { search, topic, difficulty, kind, cursor, limit }: QuestionListQuery,
   ): Promise<QuestionList> {
     return this.db.run(async (tx) => {
       await this.courseAccess.forStaff(tx, auth, courseId, 'edit');
@@ -51,6 +55,9 @@ export class QuestionsService {
             eq(questions.courseId, courseId),
             isNull(questions.assessmentId),
             search ? sql`strpos(lower(${questions.text}), lower(${search})) > 0` : undefined,
+            topic ? eq(questions.topic, topic) : undefined,
+            difficulty ? eq(questions.difficulty, difficulty) : undefined,
+            kind ? eq(questions.kind, kind) : undefined,
             cursor ? lt(questions.id, cursor) : undefined,
           ),
         )
@@ -64,10 +71,30 @@ export class QuestionsService {
     });
   }
 
-  async addToBank(auth: Auth, courseId: string, input: QuestionInput): Promise<Question> {
+  async topics(auth: Auth, courseId: string): Promise<TopicList> {
     return this.db.run(async (tx) => {
       await this.courseAccess.forStaff(tx, auth, courseId, 'edit');
-      return toQuestion(await this.insertInBank(tx, courseId, input));
+      const items = await tx
+        .select({ topic: questions.topic, total: sql<number>`count(*)::int` })
+        .from(questions)
+        .where(
+          and(
+            eq(questions.courseId, courseId),
+            isNull(questions.assessmentId),
+            sql`${questions.topic} <> ''`,
+          ),
+        )
+        .groupBy(questions.topic)
+        .orderBy(asc(questions.topic))
+        .limit(500);
+      return { items };
+    });
+  }
+
+  async addToBank(auth: Auth, courseId: string, input: QuestionInput[]): Promise<Question[]> {
+    return this.db.run(async (tx) => {
+      await this.courseAccess.forStaff(tx, auth, courseId, 'edit');
+      return (await this.insertInBank(tx, courseId, input)).map(toQuestion);
     });
   }
 
@@ -76,21 +103,37 @@ export class QuestionsService {
   async add(
     auth: Auth,
     assessmentId: string,
-    { question, keep }: NewQuizQuestion,
+    { question, keep, sectionId }: NewQuizQuestion,
   ): Promise<AssessmentDetail> {
     return this.changeSet(auth, assessmentId, async (tx, quiz, paper) => {
       if (keep) {
         await this.courseAccess.forStaff(tx, auth, quiz.courseId, 'edit');
-        await this.insertInBank(tx, quiz.courseId, question);
+        await this.insertInBank(tx, quiz.courseId, [question]);
       }
-      await this.append(tx, quiz, paper, [toColumns(question)]);
+      await this.append(
+        tx,
+        quiz,
+        paper,
+        sectionId,
+        await this.columns(tx, quiz.courseId, [question]),
+      );
     });
+  }
+
+  async addMany(
+    auth: Auth,
+    assessmentId: string,
+    { questions: input, sectionId }: NewQuizQuestions,
+  ): Promise<AssessmentDetail> {
+    return this.changeSet(auth, assessmentId, async (tx, quiz, paper) =>
+      this.append(tx, quiz, paper, sectionId, await this.columns(tx, quiz.courseId, input)),
+    );
   }
 
   async addFromBank(
     auth: Auth,
     assessmentId: string,
-    questionIds: string[],
+    { questionIds, sectionId }: FromBank,
   ): Promise<AssessmentDetail> {
     return this.changeSet(auth, assessmentId, async (tx, quiz, paper) => {
       await this.courseAccess.forStaff(tx, auth, quiz.courseId, 'edit');
@@ -107,21 +150,29 @@ export class QuestionsService {
         );
       if (rows.length < wanted.length) throw questionNotFound();
       const byId = new Map(rows.map((row) => [row.id, row]));
-      await this.append(
-        tx,
-        quiz,
-        paper,
-        wanted.map((id) => {
-          const { kind, text, points, explanation, content } = byId.get(id)!;
-          return { kind, text, points, explanation, content };
-        }),
-      );
+      const copies = wanted.map((id): QuestionColumns => {
+        const row = byId.get(id)!;
+        const { kind, text, points, explanation, topic, difficulty } = row;
+        const { pictureId, pictureAlt, content } = row;
+        return {
+          kind,
+          text,
+          points,
+          explanation,
+          topic,
+          difficulty,
+          pictureId,
+          pictureAlt,
+          content,
+        };
+      });
+      await this.append(tx, quiz, paper, sectionId, copies);
     });
   }
 
   async reorder(auth: Auth, assessmentId: string, ids: string[]): Promise<AssessmentDetail> {
     return this.changeSet(auth, assessmentId, async (tx, _quiz, paper) => {
-      const now = paper.map(({ id }) => id);
+      const now = paper.questions.map(({ id }) => id);
       if ([...now].sort().join() !== [...ids].sort().join()) {
         // Someone else added or removed something in the meantime.
         throw new ProblemException(409, 'questions_changed', 'The quiz has changed. Load it again');
@@ -133,33 +184,80 @@ export class QuestionsService {
     });
   }
 
+  async move(auth: Auth, id: string, sectionId: string | null): Promise<AssessmentDetail> {
+    const assessmentId = await this.db.run(async (tx) => {
+      const { quiz } = await this.editable(tx, auth, id);
+      if (!quiz) throw questionNotFound();
+      return quiz.id;
+    });
+    return this.changeSet(auth, assessmentId, async (tx, _quiz, paper) => {
+      if (!paper.questions.some((question) => question.id === id)) throw questionNotFound();
+      const section = sectionOf(paper, sectionId);
+      await tx
+        .update(questions)
+        .set({
+          sectionId,
+          position: nextPosition(paper),
+          ...(section?.pointsEach != null && { points: section.pointsEach }),
+        })
+        .where(eq(questions.id, id));
+    });
+  }
+
   // --- One question, in a bank or in a quiz -------------------------------------------
 
   async update(auth: Auth, id: string, input: QuestionInput): Promise<void> {
     await this.db.run(async (tx) => {
       const { old, quiz } = await this.editable(tx, auth, id);
-      const columns = toColumns(input);
-      if (quiz && !sameShape(old, columns) && (await isStarted(tx, quiz.id))) throw quizStarted();
-      const [row] = await tx.update(questions).set(columns).where(eq(questions.id, id)).returning();
+      const [columns] = await this.columns(tx, old.courseId, [input]);
+      if (quiz && !sameShape(old, columns!) && (await isStarted(tx, quiz.id))) throw quizStarted();
+      if (old.sectionId) {
+        const [section] = await tx
+          .select({ pointsEach: quizSections.pointsEach })
+          .from(quizSections)
+          .where(eq(quizSections.id, old.sectionId));
+        // All questions of such a section are worth the same.
+        if (section?.pointsEach != null) columns!.points = section.pointsEach;
+      }
+      const [row] = await tx
+        .update(questions)
+        .set(columns!)
+        .where(eq(questions.id, id))
+        .returning();
       if (!quiz) return;
-      await this.newVersion(tx, quiz);
+      await this.newVersion(tx, quiz.id);
       const same =
         old.points === row!.points && JSON.stringify(old.content) === JSON.stringify(row!.content);
-      if (!same) await this.markAgain(tx, row!);
+      if (!same) await this.papers.markAgain(tx, quiz.id, [id]);
+    });
+  }
+
+  /** For a question that turns out to be wrong: everyone who got it has its points. */
+  async cancel(auth: Auth, id: string, cancelled: boolean): Promise<void> {
+    await this.db.run(async (tx) => {
+      const { quiz } = await this.editable(tx, auth, id);
+      if (!quiz) throw questionNotFound();
+      await tx.update(questions).set({ cancelled }).where(eq(questions.id, id));
+      await this.newVersion(tx, quiz.id);
+      // Only adds up again: no other question has changed.
+      await this.papers.markAgain(tx, quiz.id, []);
     });
   }
 
   async delete(auth: Auth, id: string): Promise<void> {
     await this.db.run(async (tx) => {
       const { quiz } = await this.editable(tx, auth, id);
-      if (quiz) {
-        if (await isStarted(tx, quiz.id)) throw quizStarted();
-        if (quiz.published && (await this.papers.read(tx, quiz.id)).length === 1) {
+      if (quiz && (await isStarted(tx, quiz.id))) throw quizStarted();
+      await tx.delete(questions).where(eq(questions.id, id));
+      if (!quiz) return;
+      const paper = await this.papers.read(tx, quiz.id);
+      if (quiz.published) {
+        if (paper.questions.length === 0) {
           throw new ProblemException(409, 'last_question', 'A published quiz needs a question');
         }
+        refuseUnlessReady(paper);
       }
-      await tx.delete(questions).where(eq(questions.id, id));
-      if (quiz) await this.newVersion(tx, quiz);
+      await this.newVersion(tx, quiz.id);
     });
   }
 
@@ -169,7 +267,7 @@ export class QuestionsService {
     tx: TenantTransaction,
     auth: Auth,
     id: string,
-  ): Promise<{ old: QuestionRow; quiz: AssessmentRow | null }> {
+  ): Promise<{ old: StoredQuestion; quiz: AssessmentRow | null }> {
     const [place] = await tx
       .select({ courseId: questions.courseId, assessmentId: questions.assessmentId })
       .from(questions)
@@ -197,20 +295,23 @@ export class QuestionsService {
     return { old, quiz };
   }
 
-  /** Adding and moving questions is over once a student has started. */
-  private async changeSet(
+  /** Adding and moving questions and sections is over once a student has started. */
+  async changeSet(
     auth: Auth,
     assessmentId: string,
-    work: (tx: TenantTransaction, quiz: AssessmentRow, paper: QuestionRow[]) => Promise<void>,
+    work: (tx: TenantTransaction, quiz: AssessmentRow, paper: Paper) => Promise<void>,
+    /** For changes that are also possible later. */
+    evenStarted = false,
   ): Promise<AssessmentDetail> {
     return this.db.run(async (tx) => {
       const quiz = await this.access.forStaff(tx, auth, assessmentId, 'update');
       if (quiz.kind !== 'quiz') {
         throw new ProblemException(409, 'not_a_quiz', 'An assignment has no questions');
       }
-      if (await isStarted(tx, assessmentId)) throw quizStarted();
+      if (!evenStarted && (await isStarted(tx, assessmentId))) throw quizStarted();
       await work(tx, quiz, await this.papers.read(tx, assessmentId));
-      await this.newVersion(tx, quiz);
+      if (quiz.published) refuseUnlessReady(await this.papers.read(tx, assessmentId));
+      await this.newVersion(tx, assessmentId);
       return this.assessments.detail(tx, auth, assessmentId);
     });
   }
@@ -218,13 +319,15 @@ export class QuestionsService {
   private async append(
     tx: TenantTransaction,
     quiz: AssessmentRow,
-    paper: QuestionRow[],
-    added: ReturnType<typeof toColumns>[],
+    paper: Paper,
+    sectionId: string | null,
+    added: QuestionColumns[],
   ): Promise<void> {
-    if (paper.length + added.length > MAX_QUESTIONS) {
+    if (paper.questions.length + added.length > MAX_QUIZ_QUESTIONS) {
       throw new ProblemException(409, 'too_many_questions', 'A quiz has at most 200 questions');
     }
-    const next = Math.max(0, ...paper.map(({ position }) => position)) + 1;
+    const section = sectionOf(paper, sectionId);
+    const next = nextPosition(paper);
     await tx.insert(questions).values(
       added.map((columns, index) => ({
         tenantId: currentTenant().id,
@@ -232,6 +335,8 @@ export class QuestionsService {
         assessmentId: quiz.id,
         position: next + index,
         ...columns,
+        sectionId,
+        points: section?.pointsEach ?? columns.points,
       })),
     );
   }
@@ -239,65 +344,79 @@ export class QuestionsService {
   private async insertInBank(
     tx: TenantTransaction,
     courseId: string,
-    input: QuestionInput,
-  ): Promise<QuestionRow> {
-    const [row] = await tx
+    input: QuestionInput[],
+  ): Promise<StoredQuestion[]> {
+    const added = await this.columns(tx, courseId, input);
+    return tx
       .insert(questions)
-      .values({ tenantId: currentTenant().id, courseId, ...toColumns(input) })
+      .values(added.map((columns) => ({ tenantId: currentTenant().id, courseId, ...columns })))
       .returning();
-    return row!;
   }
 
-  private async newVersion(tx: TenantTransaction, quiz: AssessmentRow): Promise<void> {
+  /** Checks what the shape of a question alone does not tell. */
+  private async columns(
+    tx: TenantTransaction,
+    courseId: string,
+    input: QuestionInput[],
+  ): Promise<QuestionColumns[]> {
+    input.forEach(checkFormula);
+    const pictures = [
+      ...new Set(input.flatMap(({ picture }) => (picture ? [picture.fileId] : []))),
+    ];
+    if (pictures.length > 0) {
+      const found = await tx
+        .select({ id: files.id })
+        .from(files)
+        .where(
+          and(
+            inArray(files.id, pictures),
+            eq(files.courseId, courseId),
+            files.ready,
+            sql`${files.mimeType} LIKE 'image/%'`,
+          ),
+        );
+      if (found.length < pictures.length) {
+        throw new ProblemException(422, 'picture_not_found', 'This picture does not exist');
+      }
+    }
+    return input.map(toColumns);
+  }
+
+  /** After a change to the questions: servers load them again, and the quiz has other points. */
+  async newVersion(tx: TenantTransaction, assessmentId: string): Promise<void> {
     await tx
       .update(assessments)
       .set({
         paperVersion: sql`${assessments.paperVersion} + 1`,
-        maxPoints: sql`(SELECT coalesce(sum(${questions.points}), 0) FROM ${questions}
-          WHERE ${questions.assessmentId} = ${quiz.id})`,
+        // Of a section that draws questions, each student gets only some.
+        maxPoints: sql`(SELECT coalesce(sum(q.points), 0) FROM ${questions} q
+            WHERE q.assessment_id = ${assessmentId} AND NOT EXISTS (SELECT 1 FROM ${quizSections} s
+              WHERE s.id = q.section_id AND s.draw IS NOT NULL))
+          + (SELECT coalesce(sum(s.draw * s.points_each), 0) FROM ${quizSections} s
+            WHERE s.assessment_id = ${assessmentId})`,
         updatedAt: new Date(),
       })
-      .where(eq(assessments.id, quiz.id));
-  }
-
-  /** Marks that a person gave stay, unless the question is now worth less. */
-  private async markAgain(tx: TenantTransaction, question: QuestionRow): Promise<void> {
-    // Waits for answers that are being saved, and makes later ones wait for the new solution.
-    const attempts = await tx
-      .select({ id: submissions.id, status: submissions.status })
-      .from(submissions)
-      .where(eq(submissions.assessmentId, question.assessmentId!))
-      .orderBy(submissions.id)
-      .for('update');
-    await tx
-      .update(answers)
-      .set({ points: question.points })
-      .where(
-        and(
-          eq(answers.questionId, question.id),
-          sql`${answers.markedBy} IS NOT NULL AND ${answers.points} > ${question.points}::numeric`,
-        ),
-      );
-    if (question.kind !== 'essay') {
-      const given = await tx
-        .select({ id: answers.submissionId, value: answers.value })
-        .from(answers)
-        .where(and(eq(answers.questionId, question.id), isNull(answers.markedBy)));
-      await tx.execute(sql`
-        UPDATE ${answers} a SET points = n.points
-        FROM unnest(${sql.param(given.map(({ id }) => id))}::uuid[],
-          ${sql.param(given.map(({ value }) => markAnswer(question, value)))}::numeric[]) AS n (id, points)
-        WHERE a.submission_id = n.id AND a.question_id = ${question.id}`);
-    }
-    await this.papers.total(
-      tx,
-      attempts.filter(({ status }) => status !== 'active').map(({ id }) => id),
-    );
+      .where(eq(assessments.id, assessmentId));
   }
 }
 
+const nextPosition = ({ questions }: Paper) =>
+  Math.max(0, ...questions.map(({ position }) => position)) + 1;
+function sectionOf({ sections }: Paper, id: string | null) {
+  if (id === null) return null;
+  const section = sections.find((one) => one.id === id);
+  if (!section) throw sectionNotFound();
+  return section;
+}
+export const sectionNotFound = () =>
+  new ProblemException(404, 'section_not_found', 'This section does not exist');
 const questionNotFound = () =>
   new ProblemException(404, 'question_not_found', 'This question does not exist');
-const quizStarted = () =>
+export const quizStarted = () =>
   new ProblemException(409, 'quiz_started', 'Students have started. Only corrections are possible');
-const toQuestion = (row: QuestionRow): Question => ({ id: row.id, question: toInput(row) });
+const toQuestion = (row: StoredQuestion): Question => ({
+  id: row.id,
+  question: toInput(row),
+  sectionId: row.sectionId,
+  cancelled: row.cancelled,
+});

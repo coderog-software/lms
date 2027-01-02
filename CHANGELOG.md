@@ -11,6 +11,28 @@ Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
   that for an hour with files in S3, and so get around the check of the file type.
 - With S3, new files first arrive under a name that ends in `.upload`. Uploads that are under way during the
   upgrade have to be started again.
+- A fee can close the lessons of its course until it is paid, or once the payment is late. You can give
+  single students more time. It is off until you choose it for a fee. See
+  [Close lessons until a fee is paid](docs/payments.md#close-lessons-until-a-fee-is-paid).
+- Families can save a card that pays the monthly fees by itself, through PayHere. See
+  [Automatic payment](docs/payments.md#automatic-payment).
+- The office can pay an online payment back through PayHere without leaving CodeROG.
+- Both need an API key from PayHere, and were tested only with an imitation of PayHere, never with a real
+  account. Try them in the sandbox first.
+- Fixed: PayHere settings could not be saved without typing the merchant secret again.
+- Quizzes and exams can do much more. See [the guide](docs/assessments.md#your-first-quiz-or-exam).
+  - Sections, from which each student gets some of the questions at random
+  - Four new kinds of questions: numbers and calculations with other values for each student, matching
+    pairs, putting in order, and filling in gaps
+  - Pictures and formulas in questions
+  - Points for a part of an answer, less for wrong answers, a pass mark, and a choice of which attempt
+    counts
+  - Practice, where students can check each answer at once
+  - An overview of all questions with marks to look at again, and one question at a time
+  - A code to start, and a note when students leave the page, copy or paste
+  - Other times or more attempts for single students
+  - Marking question by question without names, cancelled questions, and statistics
+  - Questions from text files in the GIFT and Aiken formats, and topics in the question bank
 
 ## 1.1.0
 

@@ -178,6 +178,8 @@ export const myCourseSchema = z.object({
   subject: z.string(),
   completed: z.number().int(),
   lessons: z.number().int(),
+  /** The lessons are closed until the fees are paid. */
+  locked: z.boolean(),
 });
 export type MyCourse = z.infer<typeof myCourseSchema>;
 export const myCourseListSchema = z.object({ items: z.array(myCourseSchema) });
@@ -195,6 +197,8 @@ export const learnCourseSchema = z.object({
   summary: z.string(),
   /** False when someone who runs the course looks at it as a student would. */
   enrolled: z.boolean(),
+  /** My unpaid invoices that close the lessons. Empty: the lessons are open. */
+  lockedBy: z.array(z.uuid()),
   modules: z.array(
     z.object({
       id: z.uuid(),

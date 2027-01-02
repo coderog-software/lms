@@ -1,6 +1,7 @@
 import type { ChildList } from '@coderog/contracts';
 import { useTranslation } from 'react-i18next';
 import { MyInvoices } from '../components/MyInvoices';
+import { MyCard } from '../components/SavedCard';
 import { LoadState, Page } from '../components/ui';
 import { useLoad } from '../hooks';
 import { useMember } from '../session';
@@ -12,7 +13,12 @@ export default function MyFees() {
   const has = (preset: string) => member?.assignments.some((item) => item.preset === preset);
   return (
     <Page title={t('fees')}>
-      {has('student') && <MyInvoices />}
+      {has('student') && (
+        <>
+          <MyInvoices />
+          <MyCard />
+        </>
+      )}
       {has('parent') && <Children />}
     </Page>
   );
@@ -29,6 +35,7 @@ function Children() {
         <bdi>{child.displayName}</bdi>
       </h2>
       <MyInvoices child={child.id} />
+      <MyCard child={child.id} />
     </section>
   ));
 }

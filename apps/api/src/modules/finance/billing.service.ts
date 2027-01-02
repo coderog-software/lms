@@ -44,7 +44,9 @@ export class Billing implements OnModuleInit {
   onModuleInit(): void {
     this.worker.handle('finance.bill', async ({ userIds }) => {
       await this.run(userIds);
-      if (!userIds) await this.reminders.remind();
+      if (userIds) return;
+      await this.db.run((tx) => this.jobs.add(tx, 'finance.autopay', {}));
+      await this.reminders.remind();
     });
   }
 

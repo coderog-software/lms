@@ -108,6 +108,10 @@ as a lesson or a student's work, registers that rule with the `files` module.
 - No job ends an exam. An attempt whose time is over is handed in and marked when someone next looks
   at it, so 10,000 attempts that end together cause no burst of work.
 - Each server keeps the questions of recent quizzes in memory.
+- The questions that a student gets at random are chosen once, at the start, and saved with the attempt.
+  The values of calculations are not saved: they always follow from the attempt and the question.
+- Formulas (`packages/contracts/src/formula.ts`) have a small reader of their own. Nothing that a teacher
+  writes is ever run as code.
 
 ## Money
 
@@ -121,8 +125,13 @@ as a lesson or a student's work, registers that rule with the `files` module.
   number of the payment service counts once.
 - Money that no longer fits, such as for an invoice that was paid in the meantime, is kept as unused
   money of the student. It is never dropped.
+- PayHere can't recognize a repeated request. So a charge of a saved card, or a refund, is stored before
+  the request goes out. If the answer is lost, it stays open and blocks another one: the worker asks
+  PayHere about a charge, and a person decides about a refund. Unique keys in the database allow one open
+  charge for each card and one open refund for each payment.
+- The token of a saved card is encrypted with `APP_KEY` and forgotten when the card is not used any more.
 - Another payment service is a [plugin](plugins.md#payments): it opens its payment page and reads its
-  messages. The rules above are the same for all of them.
+  messages. The rules above are the same for all of them. Saved cards and refunds work with PayHere only.
 
 ## Messages
 

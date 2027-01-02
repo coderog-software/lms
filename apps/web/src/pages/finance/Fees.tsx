@@ -1,4 +1,4 @@
-import type { Fee } from '@coderog/contracts';
+import type { Fee, LessonLock } from '@coderog/contracts';
 import { toDecimal } from '@coderog/contracts';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -24,6 +24,7 @@ import {
   LoadState,
   More,
   Page,
+  Select,
 } from '../../components/ui';
 import { useAction, useMore } from '../../hooks';
 import { useCan } from '../../session';
@@ -99,6 +100,11 @@ function FeeItem({ fee, onChange }: { fee: Fee; onChange: (fee: Fee) => void }) 
         {fee.endsOn && <span>{t('toMonth', { month: monthOf(fee.endsOn) })}</span>}
         {fee.taxRate > 0 && <span>{t('plusTax', { rate: percent(fee.taxRate) })}</span>}
         <span>{t('daysToPayCount', { days: fee.dueDays })}</span>
+        {fee.lessonLock !== 'never' && (
+          <span>
+            {t('lessonLock')}: {t(`lessonLock.${fee.lessonLock}`)}
+          </span>
+        )}
         {!fee.active && <strong>{t('stopped')}</strong>}
       </p>
       {can('finance.manage') &&
@@ -140,6 +146,7 @@ function EditFee({
   const [dueDays, setDueDays] = useState(String(fee.dueDays));
   const [taxRate, setTaxRate] = useState(percentText(fee.taxRate));
   const [lastMonth, setLastMonth] = useState(fee.endsOn?.slice(0, 7) ?? '');
+  const [lessonLock, setLessonLock] = useState(fee.lessonLock);
   const [active, setActive] = useState(fee.active);
   const { run, ...state } = useAction(async () => {
     onChange(
@@ -149,6 +156,7 @@ function EditFee({
         dueDays: Number(dueDays),
         taxRate: readPercent(taxRate),
         ...(fee.schedule === 'monthly' && { endsOn: lastMonth ? `${lastMonth}-01` : null }),
+        lessonLock,
         active,
       }),
     );
@@ -173,6 +181,7 @@ function EditFee({
         />
         <PercentField label={t('tax')} value={taxRate} onChange={setTaxRate} required />
         <DaysToPay value={dueDays} onChange={setDueDays} />
+        <LessonLockSelect value={lessonLock} onChange={setLessonLock} />
         {fee.schedule === 'monthly' && (
           <MonthField
             label={t('lastMonth')}
@@ -214,6 +223,31 @@ export function DaysToPay({
       onChange={(event) => onChange(event.target.value)}
       required
     />
+  );
+}
+
+/** Whether an unpaid invoice of this fee closes the lessons of the course. */
+export function LessonLockSelect({
+  value,
+  onChange,
+}: {
+  value: LessonLock;
+  onChange: (value: LessonLock) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Select
+      label={t('lessonLock')}
+      hint={t('lessonLockHint')}
+      value={value}
+      onChange={(event) => onChange(event.target.value as LessonLock)}
+    >
+      {(['never', 'overdue', 'unpaid'] as const).map((when) => (
+        <option key={when} value={when}>
+          {t(`lessonLock.${when}`)}
+        </option>
+      ))}
+    </Select>
   );
 }
 

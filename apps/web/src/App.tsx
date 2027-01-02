@@ -22,6 +22,7 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
   { path: '/report-cards/:id', needs: 'learner', Screen: lazy(() => import('./pages/ReportCard')) },
   { path: '/fees', label: 'fees', needs: 'learner', Screen: lazy(() => import('./pages/MyFees')) },
   { path: '/fees/pay', needs: 'learner', Screen: lazy(() => import('./pages/Pay')) },
+  { path: '/fees/card', needs: 'learner', Screen: lazy(() => import('./pages/SaveCard')) },
   { path: '/fees/payments/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyPayment')) },
   { path: '/fees/:id', needs: 'learner', Screen: lazy(() => import('./pages/MyInvoice')) },
   {
@@ -66,6 +67,16 @@ const PAGES: (Omit<PrivatePage, 'allowed'> & { needs?: Permission | 'staff' | 'l
     path: '/assessments/:id/results',
     needs: 'staff',
     Screen: lazy(() => import('./pages/Results')),
+  },
+  {
+    path: '/assessments/:id/statistics',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/Statistics')),
+  },
+  {
+    path: '/assessments/:id/questions/:questionId',
+    needs: 'staff',
+    Screen: lazy(() => import('./pages/Answers')),
   },
   { path: '/submissions/:id', needs: 'staff', Screen: lazy(() => import('./pages/Marking')) },
   { path: '/meetings/:id', Screen: lazy(() => import('./pages/MeetingProblem')) },

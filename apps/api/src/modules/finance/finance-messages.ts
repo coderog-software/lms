@@ -1,19 +1,17 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import { addDays, dayIn } from '../../dates.js';
-import { invoices, payments, users } from '../../database/schema.js';
+import { invoices, paymentCards, payments, users } from '../../database/schema.js';
 import { type Composer, Messages } from '../messages/index.js';
 import { OrganizationReader } from '../organization/index.js';
 import { TenantDb } from '../tenancy/index.js';
-import { invoiceNumber, receiptNumber } from './finance-access.js';
+import { FinanceAccess, invoiceNumber, receiptNumber } from './finance-access.js';
 
 const BATCH = 500;
 const DAYS_BEFORE = 3;
 const DAYS_LATE = 7;
 /** After this long, a letter from the office does more than another reminder. */
 const GIVE_UP_DAYS = 45;
-/** Nobody gets a reminder at night. */
-const HOURS = { from: 9, to: 18 };
 
 /** Tells students and guardians about invoices, payments, and what is not paid yet. */
 @Injectable()
@@ -22,12 +20,14 @@ export class FinanceMessages implements OnModuleInit {
     @Inject(TenantDb) private readonly db: TenantDb,
     @Inject(Messages) private readonly messages: Messages,
     @Inject(OrganizationReader) private readonly organization: OrganizationReader,
+    @Inject(FinanceAccess) private readonly access: FinanceAccess,
   ) {}
 
   onModuleInit(): void {
     this.messages.register('invoice', this.aboutInvoices(false));
     this.messages.register('reminder', this.aboutInvoices(true));
     this.messages.register('payment', this.aboutPayments);
+    this.messages.register('card_failed', this.aboutRefusedCards);
   }
 
   /**
@@ -38,10 +38,7 @@ export class FinanceMessages implements OnModuleInit {
     for (;;) {
       const found = await this.db.run(async (tx) => {
         const timeZone = await this.organization.timeZone(tx, null);
-        const hour = Number(
-          new Intl.DateTimeFormat('en', { timeZone, hour: 'numeric', hourCycle: 'h23' }).format(),
-        );
-        if (hour < HOURS.from || hour >= HOURS.to) return 0;
+        if (!(await this.access.isDaytime(tx))) return 0;
         if ((await this.messages.channelsFor(tx, 'reminder')).length === 0) return 0;
         const today = dayIn(timeZone);
         const stage = sql<number>`CASE
@@ -102,6 +99,29 @@ export class FinanceMessages implements OnModuleInit {
         ),
       };
     };
+
+  private readonly aboutRefusedCards: Composer = async (tx, ids) => {
+    const rows = await tx
+      .select({ row: payments, student: users.displayName, card: paymentCards.last4 })
+      .from(payments)
+      .innerJoin(users, eq(users.id, payments.studentId))
+      .innerJoin(paymentCards, eq(paymentCards.id, payments.cardId))
+      .where(and(inArray(payments.id, ids), eq(payments.status, 'failed')));
+    const family = await this.messages.families(
+      tx,
+      rows.map(({ row }) => row.studentId),
+    );
+    return {
+      notes: rows.flatMap(({ row, student, card }) =>
+        family(row.studentId).map((userId) => ({
+          about: row.id,
+          userId,
+          path: '/fees',
+          values: (format) => ({ student, card, amount: format.money(row.amount, row.currency) }),
+        })),
+      ),
+    };
+  };
 
   private readonly aboutPayments: Composer = async (tx, ids) => {
     const rows = await tx
