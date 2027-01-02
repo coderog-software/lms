@@ -19,6 +19,15 @@ Read this before an [upgrade](docs/recovery.md#upgrade). Versions follow
   - Marking question by question without names, cancelled questions, and statistics
   - Questions from text files in the GIFT and Aiken formats, and topics in the question bank
 
+## 1.2.0
+
+- Uploads can be checked for viruses with ClamAV. It needs about 1 GB of memory more, so it is off until you
+  add it. See [Virus scanning](docs/hosting.md#virus-scanning).
+- A file can no longer be replaced after it was checked. Before, someone who called the API directly could do
+  that for an hour with files in S3, and so get around the check of the file type.
+- With S3, new files first arrive under a name that ends in `.upload`. Uploads that are under way during the
+  upgrade have to be started again.
+
 ## 1.1.0
 
 - Owners can download all data of their organization in one ZIP file. See

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { NestFastifyApplication } from '@nestjs/platform-fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Worker } from '../src/modules/jobs/index.js';
 import {
   addPerson,
@@ -158,8 +158,13 @@ describe('signing up', () => {
   const newSlug = () => `s-${randomBytes(6).toString('hex')}`;
   const linkFor = async (slug: string) => {
     await workUntilEmpty();
-    const [mail] = await mailTo(`${slug}@example.com`);
-    const link = new URL(/http\S+/.exec(mail!.Text)![0]);
+    // The worker of another test file can have taken the job, and may still be sending it.
+    const mail = await vi.waitFor(async () => {
+      const [found] = await mailTo(`${slug}@example.com`);
+      expect(found).toBeDefined();
+      return found!;
+    });
+    const link = new URL(/http\S+/.exec(mail.Text)![0]);
     expect(link.href).toMatch(/^http:\/\/lms\.test\/confirm#/);
     return link.hash.slice(1);
   };

@@ -725,7 +725,9 @@ function Picture({
           if (file) void upload.run(file);
         }}
       />
-      <p role="status">{upload.busy && t('uploading', { percent })}</p>
+      <p role="status">
+        {upload.busy && (percent < 100 ? t('uploading', { percent }) : t('checkingFile'))}
+      </p>
       <ErrorMessage error={upload.error} />
     </>
   );
