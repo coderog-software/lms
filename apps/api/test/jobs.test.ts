@@ -157,13 +157,25 @@ describe('signing up', () => {
   });
   const newSlug = () => `s-${randomBytes(6).toString('hex')}`;
   const linkFor = async (slug: string) => {
-    await workUntilEmpty();
-    // The worker of another test file can have taken the job, and may still be sending it.
-    const mail = await vi.waitFor(async () => {
-      const [found] = await mailTo(`${slug}@example.com`);
-      expect(found).toBeDefined();
-      return found!;
-    });
+    // Sign-ups belong to no organization, so the worker of another test file can take this one.
+    // It has no mail server and puts the job off, so make it due again until the email is there.
+    const mail = await vi.waitFor(
+      async () => {
+        await withClient(OWNER_URL, (client) =>
+          client.query(
+            `UPDATE jobs SET run_at = now() FROM platform_signups s
+             WHERE type = 'mail.signup' AND failed_at IS NULL
+               AND payload->>'signupId' = s.id::text AND s.request->>'ownerEmail' = $1`,
+            [`${slug}@example.com`],
+          ),
+        );
+        await workUntilEmpty();
+        const [found] = await mailTo(`${slug}@example.com`);
+        expect(found).toBeDefined();
+        return found!;
+      },
+      { timeout: 10_000, interval: 100 },
+    );
     const link = new URL(/http\S+/.exec(mail.Text)![0]);
     expect(link.href).toMatch(/^http:\/\/lms\.test\/confirm#/);
     return link.hash.slice(1);
