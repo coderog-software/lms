@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { isStaff, type Permission } from '@coderog/contracts';
-import { and, asc, eq, inArray, isNull, lt, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import {
   courses,
   courseTeachers,
@@ -8,6 +8,7 @@ import {
   fees,
   invoices,
   lessons,
+  paymentCards,
   paymentExtensions,
   roleAssignments,
   users,
@@ -139,6 +140,13 @@ export class CourseAccess {
     studentIds: string[],
     courseId?: string,
   ): Promise<{ invoiceId: string; studentId: string; courseId: string }[]> {
+    // A saved card that works pays this invoice by itself within a day, so nobody waits for that.
+    // If it has not happened by the last day to pay, something is wrong, and the card counts no more.
+    const paidByCard = sql`(${invoices.period} <> '' AND EXISTS (SELECT 1 FROM ${paymentCards}
+      WHERE ${paymentCards.studentId} = ${invoices.studentId}
+        AND ${paymentCards.status} = 'active'
+        AND ${paymentCards.failures} = 0
+        AND ${paymentCards.coversFrom} <= ${invoices.createdAt}))`;
     return tx
       .select({ invoiceId: invoices.id, studentId: invoices.studentId, courseId: fees.courseId })
       .from(invoices)
@@ -149,8 +157,8 @@ export class CourseAccess {
           eq(invoices.state, 'open'),
           courseId ? eq(fees.courseId, courseId) : undefined,
           or(
-            eq(fees.lessonLock, 'unpaid'),
-            and(eq(fees.lessonLock, 'overdue'), lt(invoices.dueOn, this.organization.today)),
+            and(eq(fees.lessonLock, 'unpaid'), sql`NOT ${paidByCard}`),
+            and(ne(fees.lessonLock, 'never'), lt(invoices.dueOn, this.organization.today)),
           ),
           sql`NOT EXISTS (SELECT 1 FROM ${paymentExtensions}
             WHERE ${paymentExtensions.studentId} = ${invoices.studentId}

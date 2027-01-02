@@ -35,6 +35,8 @@ for that student:
 - A changed setting counts right away, also for invoices that were sent.
 - A new student gets the first invoice within a minute, and can read until then.
 - Invoices that you write yourself never close anything.
+- With [automatic payment](#automatic-payment), a new monthly fee closes nothing while the card works. The
+  lessons close when the card is refused, or when the last day to pay has passed.
 
 To help one student, open the student under **Finance** and set **More time to pay**. All lessons stay open
 until that day.

@@ -5,6 +5,7 @@ import type {
   CardState,
   FinanceOverview,
   Invoice,
+  MyCourseList,
   PaymentDetail,
   PaymentList,
   StudentAccount,
@@ -436,6 +437,46 @@ describe('charging', () => {
     expect(sent.statusCode).toBe(200);
     expect(await paymentsOf(person)).toHaveLength(1);
     expect(await cardOf(person)).toMatchObject({ id, status: 'active', nextTryAt: null });
+  });
+
+  it('keeps the lessons open while a working card is about to pay', async () => {
+    const [person, before, byHand] = await Promise.all([student(), student(), student()]);
+    const ids = [person, before, byHand].map((one) => one.id);
+    await sql(
+      `UPDATE fees SET lesson_lock = 'unpaid' WHERE course_id IN
+         (SELECT course_id FROM enrollments WHERE user_id = ANY($1))`,
+      [ids],
+    );
+    const isClosed = async (one: Person) =>
+      (await one.call('GET', '/learning/courses')).json<MyCourseList>().items[0]!.locked;
+    const id = await saveCard(person);
+    await setHour(3);
+    await hour();
+    // The card of this student came after the invoice, which is therefore paid by hand.
+    await saveCard(before);
+    expect(await invoicesOf(person)).toMatchObject([{ state: 'open' }]);
+    expect(await Promise.all([person, before, byHand].map(isClosed))).toEqual([false, true, true]);
+
+    // The last day to pay counts for everyone.
+    const due = (days: number) =>
+      sql('UPDATE invoices SET due_on = current_date + $2::int WHERE student_id = $1', [
+        person.id,
+        days,
+      ]);
+    await due(-3);
+    expect(await isClosed(person)).toBe(true);
+    await due(7);
+    expect(await isClosed(person)).toBe(false);
+
+    await setHour(12);
+    payhere.mode = 'refused';
+    await hour();
+    expect(await isClosed(person)).toBe(true);
+    payhere.mode = 'ok';
+    await tryAgainNow(id);
+    await hour();
+    expect(await invoicesOf(person)).toMatchObject([{ state: 'paid' }]);
+    expect(await isClosed(person)).toBe(false);
   });
 
   it('takes monthly fees only, and none from before the card', async () => {
